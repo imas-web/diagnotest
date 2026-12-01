@@ -19,6 +19,7 @@ export const RESPONSABLES_PREANALITICA = [
   "Gabriela",
   "Bruno",
   "Aimara",
+  "Kevin",
 ] as const;
 
 export const RESPONSABLE_REEMPLAZO = "Reemplazo";
