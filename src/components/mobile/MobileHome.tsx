@@ -14,7 +14,7 @@ import { normVet } from "@/lib/pedidos/match";
 import type { MetodoPago } from "@/types";
 import type { PedidoMobile, RetiroResumen } from "@/app/(dashboard)/inicio/page";
 
-interface VetOption { id: string; codigo: string; nombre: string; telefono: string | null; direccion: string | null }
+interface VetOption { id: string; codigo: string; nombre: string; telefono: string | null; direccion: string | null; alerta_cobranza: string | null }
 
 interface Props {
   nombre: string;
@@ -675,6 +675,15 @@ export function MobileHome({ nombre, zonaNombre, personalId, profileId, veterina
                       <span>{vetSel.direccion}</span>
                     </div>
                   )}
+                </div>
+              )}
+              {vetSel?.alerta_cobranza && (
+                <div className="mt-2 flex items-start gap-2 bg-red-50 border-2 border-red-200 rounded-[10px] px-3 py-2.5">
+                  <i className="ti ti-alert-triangle text-[16px] text-red-600 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-red-700">Aviso de cobranza</div>
+                    <div className="text-[12px] text-red-700">{vetSel.alerta_cobranza}</div>
+                  </div>
                 </div>
               )}
             </div>

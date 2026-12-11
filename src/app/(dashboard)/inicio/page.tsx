@@ -11,7 +11,7 @@ import { todayISO } from "@/lib/utils/dates";
 // mostrar la pantalla con lo que sí se pudo traer.
 const DB_TIMEOUT = 15000;
 
-type VetRow = { id: string; codigo: string; nombre: string; telefono: string | null; direccion: string | null };
+type VetRow = { id: string; codigo: string; nombre: string; telefono: string | null; direccion: string | null; alerta_cobranza: string | null };
 
 // El padrón de veterinarias (+3000 filas) es el MISMO para todos los
 // cadetes y cambia poquísimo — antes se repaginaba entero (4 pedidos
@@ -28,7 +28,7 @@ const obtenerVeterinariasActivas = unstable_cache(
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await admin
         .from("veterinarias")
-        .select("id, codigo, nombre, telefono, direccion")
+        .select("id, codigo, nombre, telefono, direccion, alerta_cobranza")
         .eq("activa", true)
         .order("nombre")
         .range(from, from + PAGE - 1);
