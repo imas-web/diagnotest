@@ -52,6 +52,7 @@ function getNavItems(rol: string): NavItem[] {
         { href: "/cobranzas", label: "Pendientes", icon: "ti-inbox", badgeClass: "amber" },
         { href: "/cobranzas/validados", label: "Validados", icon: "ti-circle-check" },
         { href: "/cobranzas/diferencias", label: "Diferencias", icon: "ti-alert-triangle", badgeClass: "amber" },
+        { href: "/cobranzas/alertas", label: "Alertas vet.", icon: "ti-building-store" },
         { href: "/chat", label: "Chat", icon: "ti-message-circle" },
       ];
     case "carga":
@@ -66,6 +67,7 @@ function getNavItems(rol: string): NavItem[] {
         { href: "/caja/validaciones", label: "Validación de cadetes", icon: "ti-user-check", badgeClass: "default" },
         { href: "/retiros", label: "Todos los retiros", icon: "ti-table" },
         { href: "/gastos/autorizar", label: "Gastos", icon: "ti-cash" },
+        { href: "/cobranzas/alertas", label: "Alertas vet.", icon: "ti-building-store" },
         { href: "/stock", label: "Stock", icon: "ti-boxes" },
         { href: "/chat", label: "Chat", icon: "ti-message-circle" },
       ];
@@ -80,6 +82,7 @@ function getNavItems(rol: string): NavItem[] {
         { href: "/retiros", label: "Todos los retiros", icon: "ti-table" },
         { href: "/admin/personal", label: "Personal", icon: "ti-users" },
         { href: "/admin/veterinarias", label: "Veterinarias", icon: "ti-building-hospital" },
+        { href: "/cobranzas/alertas", label: "Alertas vet.", icon: "ti-building-store" },
         { href: "/admin/zonas", label: "Zonas", icon: "ti-map" },
         { href: "/stock", label: "Stock", icon: "ti-boxes" },
         { href: "/gastos/autorizar", label: "Gastos", icon: "ti-cash", badgeClass: "purple" },
