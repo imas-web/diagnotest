@@ -6,6 +6,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { fmtMoney } from "@/lib/utils/format";
 import { formatDateTime, todayISO, daysAgoISO } from "@/lib/utils/dates";
 import { EliminarRetiro } from "@/components/retiros/EliminarRetiro";
+import { EditarRetiro } from "@/components/retiros/EditarRetiro";
 import Link from "next/link";
 
 const METODO_PAGO_LABEL: Record<string, string> = {
@@ -35,6 +36,9 @@ export default async function RetirosPage({
   const isPersonal = profile?.rol === "personal_logistica";
   // Dirección y super admin pueden eliminar registros manualmente.
   const canDelete = profile?.rol === "dueno" || profile?.rol === "super_admin";
+  // Mismos roles que ya puede editar /api/retiros/editar del lado del servidor
+  // (ahí no había ningún botón que lo llamara desde esta pantalla todavía).
+  const canEditar = ["dueno", "super_admin", "jefe_logistica"].includes(profile?.rol ?? "");
 
   const { f, desde, hasta, cod } = await searchParams;
   // Por defecto, el personal de logística ve sus retiros de hoy
@@ -55,6 +59,7 @@ export default async function RetirosPage({
     .select(`
       id, fecha_operativa, timestamp_carga, tipo, urgente, estado, sincronizado, anulado,
       cantidad_muestras, importe_declarado, metodo_pago, comprobante_url, veterinaria_texto_original, codigo_original,
+      veterinaria_id, comentarios,
       personal:personal_id(nombre),
       veterinaria:veterinaria_id(nombre, codigo),
       control_preanalitica:control_preanalitica(estado),
@@ -231,6 +236,20 @@ export default async function RetirosPage({
                               className="px-2 py-1 text-[11px] bg-white border border-gy200 rounded-[6px] hover:bg-gy50 flex items-center gap-1 text-g700">
                               <i className="ti ti-photo text-[13px]" />
                             </a>
+                          )}
+                          {canEditar && (
+                            <EditarRetiro retiro={{
+                              id: r.id,
+                              veterinariaId: r.veterinaria_id,
+                              veterinariaTextoOriginal: r.veterinaria_texto_original,
+                              codigoOriginal: r.codigo_original,
+                              etiqueta: (r.veterinaria as any)?.nombre ?? r.veterinaria_texto_original,
+                              cantidadMuestras: r.cantidad_muestras,
+                              importeDeclarado: r.importe_declarado,
+                              metodoPago: r.metodo_pago,
+                              comentarios: r.comentarios,
+                              urgente: r.urgente,
+                            }} />
                           )}
                           {canDelete && (
                             <EliminarRetiro retiroId={r.id} etiqueta={(r.veterinaria as any)?.nombre ?? r.veterinaria_texto_original} />
