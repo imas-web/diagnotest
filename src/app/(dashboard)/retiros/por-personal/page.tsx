@@ -1,10 +1,11 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getMyProfile } from "@/lib/supabase/server";
 import { Topbar } from "@/components/layout/Topbar";
 import { StatCard } from "@/components/ui/StatCard";
 import { PillStatus } from "@/components/ui/PillStatus";
 import { fmtMoneySign } from "@/lib/utils/format";
 import { formatTime, todayISO } from "@/lib/utils/dates";
 import { RecaudadoHoy } from "@/components/caja/RecaudadoHoy";
+import { EditarRetiro } from "@/components/retiros/EditarRetiro";
 
 export default async function PorPersonalPage({
   searchParams,
@@ -12,6 +13,9 @@ export default async function PorPersonalPage({
   searchParams: Promise<{ personal?: string; fecha?: string }>;
 }) {
   const supabase = await createClient();
+  const { profile } = await getMyProfile();
+  // Mismos roles que ya puede editar /api/retiros/editar.
+  const canEditar = ["dueno", "super_admin", "jefe_logistica"].includes(profile?.rol ?? "");
   const today = todayISO();
   const { personal: personalParam, fecha: fechaParam } = await searchParams;
   const fecha = fechaParam || today;
@@ -75,7 +79,7 @@ export default async function PorPersonalPage({
               <table className="w-full border-collapse text-[12px]">
                 <thead>
                   <tr className="bg-gy50">
-                    {["Código", "Hora", "Veterinaria", "Muestras", "Importe", "Pago", "Pre.", "Cob."].map((h) => (
+                    {["Código", "Hora", "Veterinaria", "Muestras", "Importe", "Pago", "Pre.", "Cob.", ...(canEditar ? [""] : [])].map((h) => (
                       <th key={h} className="px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wide text-gy400 border-b border-gy200">{h}</th>
                     ))}
                   </tr>
@@ -94,11 +98,27 @@ export default async function PorPersonalPage({
                         <td className="px-3.5 py-2.5 text-gy600">{r.importe_declarado > 0 ? (r.metodo_pago === "efectivo" ? "Efectivo" : "Digital") : "—"}</td>
                         <td className="px-3.5 py-2.5"><PillStatus variant={preEst === "ok" ? "ok" : "pendiente"} /></td>
                         <td className="px-3.5 py-2.5"><PillStatus variant={cobEst === "adjudicado" ? "ok" : "pendiente"} /></td>
+                        {canEditar && (
+                          <td className="px-3.5 py-2.5">
+                            <EditarRetiro retiro={{
+                              id: r.id,
+                              veterinariaId: r.veterinaria_id,
+                              veterinariaTextoOriginal: r.veterinaria_texto_original,
+                              codigoOriginal: r.codigo_original,
+                              etiqueta: r.veterinaria_texto_original,
+                              cantidadMuestras: r.cantidad_muestras,
+                              importeDeclarado: r.importe_declarado,
+                              metodoPago: r.metodo_pago,
+                              comentarios: r.comentarios,
+                              urgente: r.urgente,
+                            }} />
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
                   {!retiros?.length && (
-                    <tr><td colSpan={8} className="py-8 text-center text-gy400">Sin retiros para este filtro</td></tr>
+                    <tr><td colSpan={canEditar ? 9 : 8} className="py-8 text-center text-gy400">Sin retiros para este filtro</td></tr>
                   )}
                 </tbody>
               </table>
