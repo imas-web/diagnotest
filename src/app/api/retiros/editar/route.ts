@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Edición de un retiro por el propio cadete (o dirección/jefe), permitida SOLO
-// mientras el retiro sigue pendiente en preanalítica y en cobranzas (nadie lo
-// procesó todavía). Al cambiar muestras/importe se sincronizan los controles
-// igual que el trigger de alta (0 muestras = sin preanalítica; $0 = sin cobranzas).
+// Edición de un retiro. Dos criterios según quién edita:
+//  - El propio cadete: solo mientras sigue pendiente en preanalítica Y en
+//    cobranzas (no se reabre un control físico que ya se hizo).
+//  - Staff (dirección/jefe de logística/super_admin), corrigiendo un error de
+//    carga: alcanza con que cobranzas no haya adjudicado todavía. Preanalítica
+//    nunca ve el dinero, así que su estado no importa para este caso.
+// Al cambiar muestras/importe se sincronizan los controles igual que el
+// trigger de alta (0 muestras = sin preanalítica; $0 = sin cobranzas).
 
 const ROLES_STAFF = ["jefe_logistica", "dueno", "super_admin"];
 
@@ -52,15 +56,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Este retiro no se puede editar" }, { status: 409 });
   }
 
-  // Debe seguir pendiente en ambos circuitos (o sin control).
   const [{ data: pre }, { data: cob }] = await Promise.all([
     admin.from("control_preanalitica").select("id, estado, control_1, control_2, etiquetas").eq("retiro_id", body.id).maybeSingle(),
     admin.from("control_cobranzas").select("id, estado, importe_validado, detalle").eq("retiro_id", body.id).maybeSingle(),
   ]);
-  const preEditable = !pre || pre.estado === "pendiente";
-  const cobEditable = !cob || cob.estado === "pendiente";
-  if (!preEditable || !cobEditable) {
-    return NextResponse.json({ error: "El retiro ya está en control y no se puede editar" }, { status: 409 });
+
+  if (ROLES_STAFF.includes(rol)) {
+    if (cob?.estado === "adjudicado") {
+      return NextResponse.json({ error: "Este retiro ya fue adjudicado en cobranzas y no se puede editar" }, { status: 409 });
+    }
+  } else {
+    // Debe seguir pendiente en ambos circuitos (o sin control).
+    const preEditable = !pre || pre.estado === "pendiente";
+    const cobEditable = !cob || cob.estado === "pendiente";
+    if (!preEditable || !cobEditable) {
+      return NextResponse.json({ error: "El retiro ya está en control y no se puede editar" }, { status: 409 });
+    }
   }
 
   const muestras = Math.max(0, Math.trunc(Number(body.cantidad_muestras ?? 0)) || 0);
