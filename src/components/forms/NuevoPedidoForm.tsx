@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/components/ui/ToastNotification";
 import { MATERIALES_PEDIDO } from "@/lib/pedidos/materiales";
 
-interface VetOption { id: string; codigo: string; nombre: string }
+interface VetOption { id: string; codigo: string; nombre: string; alerta_cobranza: string | null }
 interface PersonalOption { id: string; nombre: string }
 
 interface Props {
@@ -56,7 +56,7 @@ export function NuevoPedidoForm({ creadoPorId }: Props) {
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase
           .from("veterinarias")
-          .select("id, codigo, nombre")
+          .select("id, codigo, nombre, alerta_cobranza")
           .eq("activa", true)
           .order("nombre")
           .range(from, from + 999);
@@ -95,6 +95,8 @@ export function NuevoPedidoForm({ creadoPorId }: Props) {
   function set(field: string, value: unknown) {
     setForm((f) => ({ ...f, [field]: value }));
   }
+
+  const vetSel = form.veterinaria_id ? veterinarias.find((v) => v.id === form.veterinaria_id) ?? null : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -175,6 +177,15 @@ export function NuevoPedidoForm({ creadoPorId }: Props) {
             </datalist>
           </div>
         </div>
+        {vetSel?.alerta_cobranza && (
+          <div className="mt-3.5 flex items-start gap-2 bg-red-50 border-2 border-red-200 rounded-[8px] px-3 py-2.5">
+            <i className="ti ti-alert-triangle text-[16px] text-red-600 mt-0.5 shrink-0" />
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wide text-red-700">Aviso de cobranza</div>
+              <div className="text-[12px] text-red-700">{vetSel.alerta_cobranza}</div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Asignación */}
