@@ -10,7 +10,7 @@ import { todayISO, nowISO } from "@/lib/utils/dates";
 import { normVet } from "@/lib/pedidos/match";
 import type { TipoRetiro, MetodoPago } from "@/types";
 
-interface VetOption { id: string; codigo: string; nombre: string; zona_id: string | null }
+interface VetOption { id: string; codigo: string; nombre: string; zona_id: string | null; alerta_cobranza: string | null }
 interface PersonalOption { id: string; nombre: string; tipo: string }
 
 interface Props {
@@ -56,7 +56,7 @@ export function RetiroForm({ personalId, pedidoId, prefill, onSaved }: Props) {
   useEffect(() => {
     async function load() {
       const [{ data: vets }, { data: pers }] = await Promise.all([
-        supabase.from("veterinarias").select("id, codigo, nombre, zona_id").eq("activa", true).order("nombre"),
+        supabase.from("veterinarias").select("id, codigo, nombre, zona_id, alerta_cobranza").eq("activa", true).order("nombre"),
         supabase.from("personal").select("id, nombre, tipo").eq("activo", true).order("nombre"),
       ]);
       setVeterinarias(vets ?? []);
@@ -70,6 +70,8 @@ export function RetiroForm({ personalId, pedidoId, prefill, onSaved }: Props) {
   function set(field: string, value: unknown) {
     setForm((f) => ({ ...f, [field]: value }));
   }
+
+  const vetSel = form.veterinaria_id ? veterinarias.find((v) => v.id === form.veterinaria_id) ?? null : null;
 
   // Busca un retiro ya cargado hoy para la misma veterinaria, del mismo cadete y
   // sin anular. Matchea por id, por código o por nombre normalizado (por si el
@@ -262,6 +264,15 @@ export function RetiroForm({ personalId, pedidoId, prefill, onSaved }: Props) {
             />
           </div>
         </div>
+        {vetSel?.alerta_cobranza && (
+          <div className="mt-3.5 flex items-start gap-2 bg-red-50 border-2 border-red-200 rounded-[8px] px-3 py-2.5">
+            <i className="ti ti-alert-triangle text-[16px] text-red-600 mt-0.5 shrink-0" />
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wide text-red-700">Aviso de cobranza</div>
+              <div className="text-[12px] text-red-700">{vetSel.alerta_cobranza}</div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Detalle */}
