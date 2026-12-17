@@ -25,6 +25,32 @@ function parseBolsa(v: unknown): number | null {
   return n;
 }
 
+// Valor actual (V1/V2) de un cadete en un día — para precargar el widget de
+// bolsas que aparece al tocar la burbuja del cadete en la Bandeja, así no
+// pisa en blanco lo que ya se haya cargado antes (ej. desde la tabla de
+// arriba, o un rato antes desde este mismo widget).
+export async function GET(req: Request) {
+  const guard = await requireRol();
+  if ("error" in guard) return NextResponse.json({ error: guard.error }, { status: guard.status });
+
+  const { searchParams } = new URL(req.url);
+  const personalId = searchParams.get("personalId");
+  const fecha = searchParams.get("fecha");
+  if (!personalId) return NextResponse.json({ error: "Falta el cadete" }, { status: 400 });
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("bolsas_recibidas")
+    .select("bolsas_v1, bolsas_v2")
+    .eq("personal_id", personalId)
+    .eq("fecha", fecha)
+    .maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  return NextResponse.json({ bolsasV1: data?.bolsas_v1 ?? null, bolsasV2: data?.bolsas_v2 ?? null });
+}
+
 export async function POST(req: Request) {
   const guard = await requireRol();
   if ("error" in guard) return NextResponse.json({ error: guard.error }, { status: guard.status });

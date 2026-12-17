@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { ControlCard } from "@/components/ui/ControlCard";
 import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
 import { FiltroCadeteBubbles } from "@/components/preanalitica/FiltroCadeteBubbles";
+import { BolsasCadete } from "@/components/preanalitica/BolsasCadete";
 import { toast } from "@/components/ui/ToastNotification";
+import { todayISO } from "@/lib/utils/dates";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
 import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
@@ -104,6 +106,19 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     return Array.from(nombres).sort((a, b) => a.localeCompare(b, "es"));
   }, [baseEtapa]);
 
+  // id de cada cadete por nombre (para el widget de Bolsas, que necesita el
+  // id — el nombre de la burbuja no alcanza para guardar).
+  const cadeteIdPorNombre = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of baseEtapa) {
+      const n = c.retiro?.personal?.nombre;
+      const id = c.retiro?.personal_id;
+      if (n && id && !m.has(n)) m.set(n, id);
+    }
+    return m;
+  }, [baseEtapa]);
+  const personalIdSeleccionado = qCadete.trim() ? cadeteIdPorNombre.get(qCadete) : undefined;
+
   // Lo que falta marcar del cadete elegido en la burbuja (ignora el buscador
   // de veterinaria: aunque esté acotando la vista, la alerta de abajo
   // necesita ver TODO lo pendiente de ese cadete para no tapar un caso).
@@ -181,6 +196,12 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
           lo saca), sin tener que escribir ni mover nada — todos a la vista,
           se acomodan en varias filas en vez de haber que scrollear. */}
       <FiltroCadeteBubbles nombres={cadetesDisponibles} activo={qCadete} onSelect={setQCadete} />
+
+      {/* Bolsas: carga rápida acá, al lado de la burbuja del cadete elegido —
+          la tabla de arriba de toda la página quedaba lejos y no se usaba. */}
+      {qCadete.trim() && personalIdSeleccionado && (
+        <BolsasCadete personalId={personalIdSeleccionado} nombre={qCadete} fecha={todayISO()} />
+      )}
 
       {/* Alerta: mientras se está controlando por cadete (siempre así), avisa
           si queda alguna ficha suya sin marcar — para resolverlo en el

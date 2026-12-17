@@ -436,10 +436,11 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       const resGrupos = await fetch("/api/chat/grupos");
       const jsonGrupos = await resGrupos.json().catch(() => ({}));
       const grupos = (jsonGrupos.grupos ?? []) as { id: string; nombre: string }[];
-      const normalizar = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const grupo = grupos.find((g) => normalizar(g.nombre) === "administracion");
+      // Sin tildes y sin separadores, para no fallar por "-" vs " " ni por acentos.
+      const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const grupo = grupos.find((g) => normalizar(g.nombre) === "preanaliticaadministracion");
       if (!grupo) {
-        toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Administración" en el chat');
+        toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Preanalitica-administracion" en el chat');
       } else {
         const resMsg = await fetch("/api/chat/mensajes/enviar", {
           method: "POST",
