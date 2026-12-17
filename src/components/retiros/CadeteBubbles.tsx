@@ -25,14 +25,14 @@ export function CadeteBubbles({
   fecha: string;
 }) {
   return (
-    <div className="flex gap-4 overflow-x-auto pb-1 -mb-1">
+    <div className="flex flex-wrap gap-x-3 gap-y-2">
       {personal.map((p) => {
         const activo = p.id === selectedId;
         return (
           <a
             key={p.id}
             href={`/retiros/por-personal?personal=${p.id}&fecha=${fecha}`}
-            className="flex flex-col items-center gap-1 shrink-0 w-[68px] group"
+            className="flex flex-col items-center gap-1 w-[64px] group"
           >
             <span
               className="w-12 h-12 rounded-full flex items-center justify-center text-white text-[14px] font-bold transition-transform group-hover:scale-105"
