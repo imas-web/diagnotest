@@ -104,6 +104,14 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     return Array.from(nombres).sort((a, b) => a.localeCompare(b, "es"));
   }, [baseEtapa]);
 
+  // Lo que falta marcar del cadete elegido en la burbuja (ignora el buscador
+  // de veterinaria: aunque esté acotando la vista, la alerta de abajo
+  // necesita ver TODO lo pendiente de ese cadete para no tapar un caso).
+  const pendientesCadete = useMemo(() => {
+    if (!qCadete.trim()) return [];
+    return baseEtapa.filter((c) => c.retiro?.personal?.nombre === qCadete);
+  }, [baseEtapa, qCadete]);
+
   const filtrados = useMemo(() => {
     const qc = qCadete.trim().toLowerCase();
     const qv = qVete.trim().toLowerCase();
@@ -173,6 +181,23 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
           lo saca), sin tener que escribir ni mover nada — todos a la vista,
           se acomodan en varias filas en vez de haber que scrollear. */}
       <FiltroCadeteBubbles nombres={cadetesDisponibles} activo={qCadete} onSelect={setQCadete} />
+
+      {/* Alerta: mientras se está controlando por cadete (siempre así), avisa
+          si queda alguna ficha suya sin marcar — para resolverlo en el
+          momento antes de pasar a la burbuja de otro cadete. */}
+      {qCadete.trim() && pendientesCadete.length > 0 && (
+        <div className="flex items-start gap-2.5 rounded-[10px] border-2 border-red-300 bg-red-50 px-3.5 py-3">
+          <i className="ti ti-alert-triangle text-red-600 text-[18px] mt-0.5" />
+          <div className="text-[12px] text-red-700 leading-relaxed">
+            <span className="font-bold">
+              Todavía falta marcar {pendientesCadete.length} ficha{pendientesCadete.length > 1 ? "s" : ""} de {qCadete}:
+            </span>{" "}
+            {pendientesCadete
+              .map((c) => c.retiro?.codigo_original ?? c.retiro?.veterinaria?.codigo ?? "—")
+              .join(", ")}
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="relative flex-1 min-w-[170px] max-w-[320px]">
