@@ -55,7 +55,7 @@ function etiquetaFecha(iso: string): string {
 //     la puede usar gente distinta a lo largo del día), sin lote: aplicar de
 //     a una evita que una ficha le pise el campo a otra.
 
-export function PreanaliticaBandeja({ controles, usuarioId }: { controles: AnyRecord[]; usuarioId: string }) {
+export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();
   const [etapa, setEtapa] = useState<Etapa>("c1");
   const [filtro, setFiltro] = useState<Filtro>("fecha");
@@ -278,14 +278,14 @@ export function PreanaliticaBandeja({ controles, usuarioId }: { controles: AnyRe
                 <div className="flex-1 h-px bg-gy100" />
               </div>
               {items.map((c) => (
-                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} />
+                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} usuarioNombre={usuarioNombre} />
               ))}
             </div>
           ))
         : (
             <div className="space-y-3.5">
               {planos.map((c: AnyRecord) => (
-                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} />
+                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} usuarioNombre={usuarioNombre} />
               ))}
             </div>
           )}
