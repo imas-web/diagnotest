@@ -44,16 +44,17 @@ function etiquetaFecha(iso: string): string {
   });
 }
 
-// "¿Quién controló?" se maneja distinto según la etapa:
-//   - Control 1: 2 personas fijas controlan TODO el día — se aplican en
-//     lote desde esta bandeja (bajo), y se repiten solas en lo que vaya
-//     entrando (preanalitica_responsable_activo + trigger en la base).
-//   - Control 2: una persona controla ficha por ficha — cada ControlCard
-//     trae su propio selector, precargado con lo último que se eligió en
-//     ESTE DISPOSITIVO/navegador (localStorage, ver responsableLocal.ts; acá
-//     SÍ se ignora la cuenta logueada, porque la misma cuenta de preanalítica
-//     la puede usar gente distinta a lo largo del día), sin lote: aplicar de
-//     a una evita que una ficha le pise el campo a otra.
+// "¿Quién controló?" (Control 1 y Control 2): con cada persona de
+// preanalítica teniendo su propia cuenta (1 tablet = 1 persona), el
+// responsable de la etapa que se está marcando se toma directo del login —
+// ver ControlCard (usuarioNombre / esCuentaFija). Ya no hace falta elegir
+// nombre ficha por ficha, ni fijar de antemano "hoy son estos 2" para
+// Control 1: da igual cuánta gente ayude, cada una queda su propia marca.
+//
+// El botón de abajo ("aplicar en lote") y el selector manual de
+// ResponsableSelector quedan como respaldo para cuando quien mira la ficha
+// NO es una cuenta fija (ej. Dirección corrigiendo un caso puntual) o para
+// corregir registros viejos en banda.
 
 export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();

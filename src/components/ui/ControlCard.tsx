@@ -86,34 +86,43 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const [etiquetas, setEtiquetas] = useState<string[]>(control.etiquetas ?? []);
   const [responsable1, setResponsable1] = useState<string | null>(control.responsable_1 ?? null);
   const [responsable2, setResponsable2] = useState<string | null>(control.responsable_2 ?? null);
-  // Si el servidor ya trae un responsable para esta ficha (ej. el lote de
-  // Control 1, o lo que haya guardado otra cuenta), se sigue ESE valor —
-  // en un efecto, no solo en el useState inicial, porque la bandeja se
-  // refresca sola cada 15s (router.refresh()) y, al ser el mismo componente
-  // (misma key), React no vuelve a correr el useState inicial con el prop
-  // nuevo: sin este efecto, el valor recién aplicado en lote no se veía
-  // hasta recargar a mano (F5). Si todavía no hay nada marcado, se precarga
-  // con lo último que ESTA cuenta eligió en otra ficha (localStorage, por
-  // usuarioId), para no tener que volver a elegir el nombre cada vez.
+  // Cuenta fija de preanalítica (1 tablet = 1 persona = 1 cuenta): en la
+  // etapa que esté viendo (Control 1 o Control 2), el responsable de esa
+  // etapa ya no se elige — es directamente quien está logueado. Soluciona a
+  // la vez el caso de Control 2 (antes: elegir de a una ficha) y el de
+  // Control 1 (antes: 2 personas "fijas del día" aplicadas en lote — un
+  // problema cuando se suma gente extra a ayudar y hay que ir togglenado
+  // nombres). Si quien mira la ficha NO es una cuenta fija (ej. Dirección
+  // revisando un caso puntual), se mantiene el selector manual de siempre.
+  const miResponsableFijo = usuarioNombre && (RESPONSABLES_PREANALITICA as readonly string[]).includes(usuarioNombre)
+    ? usuarioNombre : null;
+  const esCuentaFija = (etapa === "c1" || etapa === "c2") && !!miResponsableFijo;
   useEffect(() => {
+    if (esCuentaFija && etapa === "c1") {
+      if (control.responsable_1 !== miResponsableFijo) guardarResponsableYa(miResponsableFijo, responsable2);
+      setResponsable1(miResponsableFijo);
+      return;
+    }
+    // Si el servidor ya trae un responsable para esta ficha (ej. el lote de
+    // Control 1, o lo que haya guardado otra cuenta), se sigue ESE valor —
+    // en un efecto, no solo en el useState inicial, porque la bandeja se
+    // refresca sola cada 15s (router.refresh()) y, al ser el mismo componente
+    // (misma key), React no vuelve a correr el useState inicial con el prop
+    // nuevo: sin este efecto, el valor recién aplicado en lote no se veía
+    // hasta recargar a mano (F5). Si todavía no hay nada marcado, se precarga
+    // con lo último que ESTA cuenta eligió en otra ficha (localStorage, por
+    // usuarioId), para no tener que volver a elegir el nombre cada vez.
     if (control.responsable_1) setResponsable1(control.responsable_1);
     else if (usuarioId) {
       const guardado = leerRespGuardado("c1", usuarioId);
       if (guardado) setResponsable1(guardado);
     }
-  }, [control.responsable_1, usuarioId]);
-  // Cuenta fija de Control 2 (1 tablet = 1 persona = 1 cuenta): responsable_2
-  // ya no se elige, es directamente quien está logueado. Si el valor
-  // guardado no coincide (ficha vieja, o nadie la tocó todavía), se corrige
-  // solo. Si quien mira la ficha NO es una cuenta fija (ej. Dirección
-  // revisando), sigue el comportamiento de antes: valor del servidor o, si
-  // no hay, lo último elegido en este dispositivo.
-  const esCuentaFijaC2 = etapa === "c2" && !!usuarioNombre
-    && (RESPONSABLES_PREANALITICA as readonly string[]).includes(usuarioNombre);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.responsable_1, usuarioId, esCuentaFija, etapa, miResponsableFijo]);
   useEffect(() => {
-    if (esCuentaFijaC2) {
-      if (control.responsable_2 !== usuarioNombre) guardarResponsableYa(responsable1, usuarioNombre!);
-      setResponsable2(usuarioNombre!);
+    if (esCuentaFija && etapa === "c2") {
+      if (control.responsable_2 !== miResponsableFijo) guardarResponsableYa(responsable1, miResponsableFijo);
+      setResponsable2(miResponsableFijo);
       return;
     }
     if (control.responsable_2) setResponsable2(control.responsable_2);
@@ -122,7 +131,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       if (guardado) setResponsable2(guardado);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [control.responsable_2, usuarioId, esCuentaFijaC2, usuarioNombre]);
+  }, [control.responsable_2, usuarioId, esCuentaFija, etapa, miResponsableFijo]);
   // Elegir un responsable lo guarda YA (no recién al tocar "Guardar"): el
   // efecto de arriba sincroniza esta ficha con lo que tenga el servidor en
   // cada refresco, así que si la elección se quedara solo en memoria, el
@@ -598,10 +607,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
               </button>
             </div>
             <div className="flex-1 min-w-[240px]">
-              {esCuentaFijaC2 ? (
+              {esCuentaFija ? (
                 <div className="flex items-center gap-1.5 h-full text-[12px] text-gy500">
                   <i className="ti ti-user-check text-[14px] text-g600" />
-                  Controlás vos: <b className="text-gy800">{usuarioNombre}</b>
+                  Controlás vos: <b className="text-gy800">{miResponsableFijo}</b>
                 </div>
               ) : (
                 <ResponsableSelector
