@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/utils/dates";
 import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
 import { AdjuntosPreanalitica } from "@/components/preanalitica/AdjuntosPreanalitica";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
+import { RESPONSABLES_PREANALITICA } from "@/lib/preanalitica/responsables";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
@@ -28,6 +29,11 @@ interface Props {
   // ficha arranque con lo último que ESTA cuenta eligió (ver
   // responsableLocal.ts) en vez de depender del botón de lote de la bandeja.
   usuarioId?: string;
+  // Nombre del perfil logueado. En Control 2, si es una de las cuentas fijas
+  // de preanalítica (1 tablet = 1 persona = 1 cuenta, ver
+  // lib/preanalitica/responsables.ts), responsable_2 se toma directo de acá
+  // — ya no hace falta elegir nombre, es quien tiene la sesión abierta.
+  usuarioNombre?: string;
 }
 
 // Etiquetas que preanalítica puede marcar al controlar una muestra.
@@ -57,7 +63,7 @@ const METODO_PAGO_LABEL: Record<string, string> = {
   mercadopago: "Mercado Pago",
 };
 
-export function ControlCard({ control, tipo, etapa = "obs", usuarioId }: Props) {
+export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNombre }: Props) {
   const router = useRouter();
   const retiro = control.retiro as AnyRecord;
   const personal = retiro?.personal as AnyRecord;
@@ -96,13 +102,27 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId }: Props) 
       if (guardado) setResponsable1(guardado);
     }
   }, [control.responsable_1, usuarioId]);
+  // Cuenta fija de Control 2 (1 tablet = 1 persona = 1 cuenta): responsable_2
+  // ya no se elige, es directamente quien está logueado. Si el valor
+  // guardado no coincide (ficha vieja, o nadie la tocó todavía), se corrige
+  // solo. Si quien mira la ficha NO es una cuenta fija (ej. Dirección
+  // revisando), sigue el comportamiento de antes: valor del servidor o, si
+  // no hay, lo último elegido en este dispositivo.
+  const esCuentaFijaC2 = etapa === "c2" && !!usuarioNombre
+    && (RESPONSABLES_PREANALITICA as readonly string[]).includes(usuarioNombre);
   useEffect(() => {
+    if (esCuentaFijaC2) {
+      if (control.responsable_2 !== usuarioNombre) guardarResponsableYa(responsable1, usuarioNombre!);
+      setResponsable2(usuarioNombre!);
+      return;
+    }
     if (control.responsable_2) setResponsable2(control.responsable_2);
     else if (usuarioId) {
       const guardado = leerRespGuardado("c2", usuarioId);
       if (guardado) setResponsable2(guardado);
     }
-  }, [control.responsable_2, usuarioId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.responsable_2, usuarioId, esCuentaFijaC2, usuarioNombre]);
   // Elegir un responsable lo guarda YA (no recién al tocar "Guardar"): el
   // efecto de arriba sincroniza esta ficha con lo que tenga el servidor en
   // cada refresco, así que si la elección se quedara solo en memoria, el
@@ -578,11 +598,18 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId }: Props) 
               </button>
             </div>
             <div className="flex-1 min-w-[240px]">
-              <ResponsableSelector
-                value={etapa === "c1" ? responsable1 : responsable2}
-                onChange={etapa === "c1" ? elegirResponsable1 : elegirResponsable2}
-                multiple={etapa === "c1"}
-              />
+              {esCuentaFijaC2 ? (
+                <div className="flex items-center gap-1.5 h-full text-[12px] text-gy500">
+                  <i className="ti ti-user-check text-[14px] text-g600" />
+                  Controlás vos: <b className="text-gy800">{usuarioNombre}</b>
+                </div>
+              ) : (
+                <ResponsableSelector
+                  value={etapa === "c1" ? responsable1 : responsable2}
+                  onChange={etapa === "c1" ? elegirResponsable1 : elegirResponsable2}
+                  multiple={etapa === "c1"}
+                />
+              )}
             </div>
           </div>
         )}

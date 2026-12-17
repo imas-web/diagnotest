@@ -88,7 +88,7 @@ export default async function PreanaliticaPage() {
             recibe de cada cadete al llegar (V1/V2 editables). */}
         <MuestrasPorCadete />
 
-        <PreanaliticaBandeja controles={controles ?? []} usuarioId={user.id} />
+        <PreanaliticaBandeja controles={controles ?? []} usuarioId={user.id} usuarioNombre={perfil.nombre} />
       </div>
     </div>
   );
