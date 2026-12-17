@@ -6,6 +6,7 @@ import { fmtMoneySign } from "@/lib/utils/format";
 import { formatTime, todayISO } from "@/lib/utils/dates";
 import { RecaudadoHoy } from "@/components/caja/RecaudadoHoy";
 import { EditarRetiro } from "@/components/retiros/EditarRetiro";
+import { CadeteBubbles } from "@/components/retiros/CadeteBubbles";
 
 export default async function PorPersonalPage({
   searchParams,
@@ -44,18 +45,20 @@ export default async function PorPersonalPage({
     <div>
       <Topbar title="Retiros por Personal" />
       <div className="p-6 space-y-4">
-        {/* Form GET: al enviar recarga la página con ?personal=&fecha= */}
-        <form className="flex gap-2.5 items-center flex-wrap">
-          <select name="personal" defaultValue={selectedId}
-            className="px-3 py-2 border-2 border-gy200 rounded-[6px] text-[13px] bg-gy50 focus:outline-none focus:border-g500 w-48">
-            {(personal ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-          </select>
-          <input type="date" name="fecha" defaultValue={fecha}
-            className="px-3 py-2 border-2 border-gy200 rounded-[6px] text-[13px] bg-gy50 focus:outline-none focus:border-g500 w-40" />
-          <button type="submit" className="flex items-center gap-1.5 px-3.5 py-2 bg-g800 text-white text-[12px] font-medium rounded-[6px] hover:bg-g700">
-            <i className="ti ti-filter" /> Filtrar
-          </button>
-        </form>
+        <div className="flex items-start gap-4 flex-wrap">
+          {/* Burbujas con iniciales: un toque y se filtra por ese cadete, sin necesidad de elegir en un desplegable */}
+          <CadeteBubbles personal={personal ?? []} selectedId={selectedId} fecha={fecha} />
+
+          {/* Form GET: al enviar recarga la página conservando el cadete elegido, con otra fecha */}
+          <form className="flex gap-2.5 items-center ml-auto">
+            <input type="hidden" name="personal" value={selectedId} />
+            <input type="date" name="fecha" defaultValue={fecha}
+              className="px-3 py-2 border-2 border-gy200 rounded-[6px] text-[13px] bg-gy50 focus:outline-none focus:border-g500 w-40" />
+            <button type="submit" className="flex items-center gap-1.5 px-3.5 py-2 bg-g800 text-white text-[12px] font-medium rounded-[6px] hover:bg-g700">
+              <i className="ti ti-filter" /> Filtrar
+            </button>
+          </form>
+        </div>
 
         <div className="grid grid-cols-4 gap-3.5">
           <StatCard label="Retiros del día" value={retiros?.length ?? 0} />
