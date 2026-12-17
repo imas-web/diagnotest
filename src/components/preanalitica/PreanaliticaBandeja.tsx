@@ -14,7 +14,12 @@ import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
 
-type Etapa = "c1" | "c2";
+// Etapa de cada ficha según los datos (no depende de qué pestaña se mire).
+type EtapaDato = "c1" | "c2";
+// Pestaña elegida: las dos de siempre, más "ambos" (misma persona hace
+// Control 1 y Control 2 de una, ej. llegaron todos los cadetes juntos).
+// Usa el mismo pool que "Control 1" — ahí es donde arrancan las fichas.
+type EtapaTab = EtapaDato | "ambos";
 
 // Urgente por el flag del retiro/etiqueta, o porque es una de las
 // veterinarias que Dirección pidió tratar siempre como prioritarias.
@@ -24,7 +29,7 @@ const esUrgente = (c: AnyRecord) =>
 // Etapa de cada control, derivada de control_1/control_2 (sin estados nuevos).
 //   c1 → todavía no tiene el Control 1 en OK
 //   c2 → Control 1 en OK, falta el Control 2
-function etapaDe(c: AnyRecord): Etapa {
+function etapaDe(c: AnyRecord): EtapaDato {
   return c.control_1 === "ok" ? "c2" : "c1";
 }
 
@@ -42,7 +47,7 @@ function etapaDe(c: AnyRecord): Etapa {
 
 export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();
-  const [etapa, setEtapa] = useState<Etapa>("c1");
+  const [etapa, setEtapa] = useState<EtapaTab>("c1");
   // Dos buscadores que filtran en vivo y se COMBINAN (acumulativos): mientras
   // haya algo escrito en "cadete", el filtro de veterinaria/código solo busca
   // dentro de ese cadete. El texto queda siempre visible (no se limpia solo),
@@ -96,7 +101,12 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
   // Base de la etapa actual, antes de aplicar los buscadores — de acá sale
   // la lista de cadetes disponibles para las burbujas (siempre los que
   // tienen algo pendiente ahora, sin repetidos, orden alfabético).
-  const baseEtapa = useMemo(() => pendientes.filter((c) => etapaDe(c) === etapa), [pendientes, etapa]);
+  // "ambos" mira el mismo pool que Control 1 (ahí arrancan las fichas); la
+  // ficha misma decide con qué botones trabajar según la pestaña.
+  const baseEtapa = useMemo(
+    () => pendientes.filter((c) => etapaDe(c) === (etapa === "ambos" ? "c1" : etapa)),
+    [pendientes, etapa]
+  );
   const cadetesDisponibles = useMemo(() => {
     const nombres = new Set<string>();
     for (const c of baseEtapa) {
@@ -155,8 +165,11 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
       {/* Solapas por etapa: primero Control 1, después Control 2 */}
       <div className="flex gap-2 items-center">
         {([
-          { id: "c1" as Etapa, label: "Control 1", icon: "ti-clipboard-list", count: c1Count },
-          { id: "c2" as Etapa, label: "Control 2", icon: "ti-clipboard-check", count: c2Count },
+          { id: "c1" as EtapaTab, label: "Control 1", icon: "ti-clipboard-list", count: c1Count },
+          { id: "c2" as EtapaTab, label: "Control 2", icon: "ti-clipboard-check", count: c2Count },
+          // Mismo pool que Control 1: es para cuando la misma persona hace
+          // los dos controles de una (ej. llegaron todos los cadetes juntos).
+          { id: "ambos" as EtapaTab, label: "Control 1 y 2", icon: "ti-stack-2", count: c1Count },
         ]).map((t) => (
           <button key={t.id} onClick={() => setEtapa(t.id)}
             className={`flex items-center gap-2 px-4 py-2 rounded-[10px] border text-[13px] font-semibold transition-all ${etapa === t.id ? "bg-g800 text-white border-g800 shadow-sm" : "bg-white text-gy600 border-gy200 hover:border-g400 hover:text-g700"}`}>

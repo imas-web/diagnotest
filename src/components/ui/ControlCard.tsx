@@ -17,10 +17,13 @@ import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 type AnyRecord = Record<string, any>;
 
 // etapa: en qué solapa de preanalítica se está mostrando la tarjeta.
-//   "c1"  → Control 1 (primer paso)
-//   "c2"  → Control 2 (ve el Control 1 en solo lectura, marca el segundo)
-//   "obs" → Observados (edición completa para resolver)
-type Etapa = "c1" | "c2" | "obs";
+//   "c1"    → Control 1 (primer paso)
+//   "c2"    → Control 2 (ve el Control 1 en solo lectura, marca el segundo)
+//   "ambos" → Control 1 y 2 juntos: la misma persona hace los dos de una
+//             (ej. llegaron todos los cadetes juntos), un solo responsable
+//             para ambos y "Todo bien" los cierra los dos de un toque.
+//   "obs"   → Observados (edición completa para resolver)
+type Etapa = "c1" | "c2" | "ambos" | "obs";
 
 interface Props {
   control: AnyRecord;
@@ -101,7 +104,21 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   // revisando un caso puntual), se mantiene el selector manual de siempre.
   const miResponsableFijo = usuarioNombre && (RESPONSABLES_PREANALITICA as readonly string[]).includes(usuarioNombre)
     ? usuarioNombre : null;
-  const esCuentaFija = (etapa === "c1" || etapa === "c2") && !!miResponsableFijo;
+  const esCuentaFija = (etapa === "c1" || etapa === "c2" || etapa === "ambos") && !!miResponsableFijo;
+  // "ambos": un solo efecto que fija LOS DOS responsables a la vez — si cada
+  // uno se tocara desde su propio efecto (como c1/c2 por separado), el
+  // segundo pisaría al primero con el valor todavía viejo del otro campo
+  // (los dos correrían en el mismo render, antes de que el estado del otro
+  // se actualice).
+  useEffect(() => {
+    if (!(esCuentaFija && etapa === "ambos")) return;
+    if (control.responsable_1 !== miResponsableFijo || control.responsable_2 !== miResponsableFijo) {
+      guardarResponsableYa(miResponsableFijo, miResponsableFijo);
+    }
+    setResponsable1(miResponsableFijo);
+    setResponsable2(miResponsableFijo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.responsable_1, control.responsable_2, usuarioId, esCuentaFija, etapa, miResponsableFijo]);
   useEffect(() => {
     if (esCuentaFija && etapa === "c1") {
       if (control.responsable_1 !== miResponsableFijo) guardarResponsableYa(miResponsableFijo, responsable2);
@@ -243,7 +260,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   //   Control 2 = OK       → 'ok' (Controlado)
   //   Control 2 = Observar → 'observado'
   async function guardarEtapa(forzar?: "ok" | "observar") {
-    const esC1 = etapa === "c1";
+    // "ambos" solo llama acá para Observar (el "Todo bien" de ese modo pasa
+    // por guardarAmbosControles) — se comporta como Control 1: una
+    // observación todavía no pasó por ningún control.
+    const esC1 = etapa === "c1" || etapa === "ambos";
     const valor = forzar ?? (esC1 ? ctrl1 : ctrl2);
     const responsable = esC1 ? responsable1 : responsable2;
     if (!valor) { toast("warning", `Marcá el Control ${esC1 ? "1" : "2"} (OK u Observar)`); return; }
@@ -709,18 +729,19 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                 </div>
               ) : (
                 <ResponsableSelector
-                  value={etapa === "c1" ? responsable1 : responsable2}
-                  onChange={etapa === "c1" ? elegirResponsable1 : elegirResponsable2}
-                  multiple={etapa === "c1"}
+                  value={etapa === "c2" ? responsable2 : responsable1}
+                  onChange={etapa === "c2" ? elegirResponsable2 : elegirResponsable1}
+                  multiple={etapa !== "c2"}
                 />
               )}
             </div>
             {/* Acciones: un toque marca el control (OK u Observar) y guarda,
                 sin desplegable. La cámara al lado saca la foto y la deja
-                adjunta ya, sin bajar hasta "Fotos adjuntas". */}
+                adjunta ya, sin bajar hasta "Fotos adjuntas". En "ambos",
+                "Todo bien" cierra Control 1 y Control 2 de una. */}
             <div className="flex gap-2 ml-auto shrink-0">
-              <button type="button" onClick={() => guardarEtapa("ok")} disabled={saving || savingEdicion}
-                title="Marca OK y guarda de una"
+              <button type="button" onClick={() => (etapa === "ambos" ? guardarAmbosControles() : guardarEtapa("ok"))} disabled={saving || savingEdicion}
+                title={etapa === "ambos" ? "Marca Control 1 y Control 2 OK y guarda de una" : "Marca OK y guarda de una"}
                 className="flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold bg-g700 text-white rounded-[8px] hover:bg-g800 disabled:opacity-50">
                 {saving
                   ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -746,19 +767,6 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
               </button>
             </div>
           </div>
-        )}
-
-        {/* Para cuando la misma persona hace los dos controles (llegaron
-            todos los cadetes juntos y no da el tiempo de esperar el turno
-            de Control 2): un toque marca Control 1 y Control 2 OK de una,
-            sin pasar por la solapa de Control 2. Solo desde Control 1. */}
-        {tipo === "pre" && etapa === "c1" && (
-          <button type="button" onClick={guardarAmbosControles} disabled={saving || savingEdicion}
-            title="Si vos mismo vas a hacer los dos controles, marca Control 1 y Control 2 OK de una"
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 mb-3 text-[11.5px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-[8px] hover:bg-blue-100 disabled:opacity-50">
-            <i className="ti ti-stack-2 text-[14px]" />
-            ¿Hacés vos los dos controles? Marcar Control 1 y 2 OK de una
-          </button>
         )}
 
         {/* Controls preanalítica (solo Observados): control 1 / control 2 / estado */}
