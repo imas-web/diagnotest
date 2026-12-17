@@ -596,29 +596,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
           </div>
         )}
 
-        {/* Flujo por etapa (Control 1 / Control 2): un solo select + Guardar debajo */}
+        {/* Flujo por etapa (Control 1 / Control 2): sin desplegable ni Guardar
+            aparte — "Todo bien" u "Observar" marcan y guardan de un toque. */}
         {tipo === "pre" && etapa !== "obs" && (
-          <div className="flex gap-5 mb-3 flex-wrap items-start">
-            <div className="w-[180px]">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-gy400 mb-1">
-                {etapa === "c1" ? "Control 1" : "Control 2"}
-              </div>
-              <select className="w-full px-2.5 py-1.5 border-2 border-gy200 rounded-[6px] text-[12px] bg-gy50 focus:outline-none focus:border-g500"
-                value={etapa === "c1" ? ctrl1 : ctrl2}
-                onChange={(e) => (etapa === "c1" ? setCtrl1(e.target.value) : setCtrl2(e.target.value))}>
-                <option value="">— Seleccionar —</option>
-                <option value="ok">OK</option>
-                <option value="observar">Observar</option>
-              </select>
-              {/* Guardar inmediatamente debajo del desplegable del control */}
-              <button onClick={() => guardarEtapa()} disabled={saving || savingEdicion}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-g700 text-white border border-g700 rounded-[6px] hover:bg-g800 disabled:opacity-50">
-                {saving
-                  ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  : <i className="ti ti-device-floppy text-[13px]" />}
-                Guardar
-              </button>
-            </div>
+          <div className="flex gap-5 mb-3 flex-wrap items-center">
             <div className="flex-1 min-w-[240px]">
               {esCuentaFija ? (
                 <div className="flex items-center gap-1.5 h-full text-[12px] text-gy500">
@@ -633,10 +614,9 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                 />
               )}
             </div>
-            {/* Acción rápida: un toque marca OK y guarda, sin tocar el
-                desplegable (equivalente a elegir "OK" + Guardar). Y una
-                cámara al lado para sacar la foto y que quede adjunta ya,
-                sin bajar hasta "Fotos adjuntas". */}
+            {/* Acciones: un toque marca el control (OK u Observar) y guarda,
+                sin desplegable. La cámara al lado saca la foto y la deja
+                adjunta ya, sin bajar hasta "Fotos adjuntas". */}
             <div className="flex gap-2 ml-auto shrink-0">
               <button type="button" onClick={() => guardarEtapa("ok")} disabled={saving || savingEdicion}
                 title="Marca OK y guarda de una"
@@ -645,6 +625,14 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                   ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   : <i className="ti ti-check text-[16px]" />}
                 Todo bien
+              </button>
+              <button type="button" onClick={() => guardarEtapa("observar")} disabled={saving || savingEdicion}
+                title="Marca Observar y guarda de una"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 text-[12px] font-semibold bg-amber-bg text-amber-text border-2 border-amber/40 rounded-[8px] hover:bg-amber/10 disabled:opacity-50">
+                {saving
+                  ? <span className="w-4 h-4 border-2 border-amber-text/30 border-t-amber-text rounded-full animate-spin" />
+                  : <i className="ti ti-flag-2 text-[15px]" />}
+                Observar
               </button>
               <button type="button" onClick={() => fotoCamInput.current?.click()} disabled={subiendoFoto}
                 title="Sacar foto y adjuntarla a esta ficha"
