@@ -11,6 +11,7 @@ import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelect
 import { AdjuntosPreanalitica } from "@/components/preanalitica/AdjuntosPreanalitica";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
 import { RESPONSABLES_PREANALITICA } from "@/lib/preanalitica/responsables";
+import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
@@ -68,6 +69,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const retiro = control.retiro as AnyRecord;
   const personal = retiro?.personal as AnyRecord;
   const isUrgente = control.urgente || retiro?.urgente;
+  // Veterinaria de la lista fija que Dirección pidió tratar siempre como
+  // prioritaria (independiente del flag "urgente" de arriba, que es el que
+  // marcó el cadete/logística en este retiro puntual).
+  const esVetPrioritaria = esVeterinariaUrgente(retiro?.codigo_original ?? retiro?.veterinaria?.codigo);
   // Indicaciones que jefe_logistica cargó al asignar el pedido de retiro —
   // preanalítica solo las lee, no las puede editar (eso se edita desde
   // Pedidos). retiros.pedido_id no tiene FK declarada, así que el server
@@ -459,7 +464,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   }
 
   return (
-    <div className={`bg-white rounded-[14px] border border-gy200 shadow-sm overflow-hidden hover:shadow-md transition-shadow ${isUrgente ? "border-l-4 border-l-red-500" : ""}`}>
+    <div className={`bg-white rounded-[14px] border border-gy200 shadow-sm overflow-hidden hover:shadow-md transition-shadow ${isUrgente ? "border-l-4 border-l-red-500" : esVetPrioritaria ? "border-l-4 border-l-g400" : ""}`}>
       {/* Header */}
       <div className="px-4 py-3 bg-gy50 border-b border-gy100 flex items-center gap-2.5 flex-wrap">
         <div className="flex items-center gap-1.5">
@@ -514,6 +519,11 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
           </span>
         )}
         {isUrgente && <PillStatus variant="urgente" />}
+        {!isUrgente && esVetPrioritaria && (
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-g700 bg-g50 border border-g200 rounded-full px-2 py-0.5">
+            <i className="ti ti-star" /> Vet. prioritaria
+          </span>
+        )}
       </div>
 
       {/* Body */}

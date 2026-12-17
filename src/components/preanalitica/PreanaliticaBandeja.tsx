@@ -8,6 +8,7 @@ import { FiltroCadeteBubbles } from "@/components/preanalitica/FiltroCadeteBubbl
 import { toast } from "@/components/ui/ToastNotification";
 import { todayISO, daysAgoISO } from "@/lib/utils/dates";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
+import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
@@ -24,7 +25,10 @@ const FILTROS: { id: Filtro; label: string }[] = [
 
 type Etapa = "c1" | "c2";
 
-const esUrgente = (c: AnyRecord) => c.urgente || c.retiro?.urgente;
+// Urgente por el flag del retiro/etiqueta, o porque es una de las
+// veterinarias que Dirección pidió tratar siempre como prioritarias.
+const esUrgente = (c: AnyRecord) =>
+  c.urgente || c.retiro?.urgente || esVeterinariaUrgente(c.retiro?.codigo_original ?? c.retiro?.veterinaria?.codigo);
 
 // Etapa de cada control, derivada de control_1/control_2 (sin estados nuevos).
 //   c1 → todavía no tiene el Control 1 en OK
@@ -139,14 +143,12 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     });
   }, [baseEtapa, qCadete, qVete]);
 
-  // Lista plana ordenada (para "Todos" y "Urgentes primero").
+  // Lista plana ordenada (para "Todos" y "Urgentes primero"). Lo urgente
+  // siempre arriba, sin importar el filtro elegido (sort estable: entre
+  // urgentes, o entre no urgentes, se mantiene el orden que ya traían).
   const planos = useMemo(() => {
-    const arr = [...filtrados];
-    if (filtro === "urgentes") {
-      arr.sort((a, b) => Number(esUrgente(b)) - Number(esUrgente(a)));
-    }
-    return arr;
-  }, [filtrados, filtro]);
+    return [...filtrados].sort((a, b) => Number(esUrgente(b)) - Number(esUrgente(a)));
+  }, [filtrados]);
 
   // Agrupación (para "Por fecha", "Por personal" y "Por veterinaria").
   const grupos = useMemo(() => {
@@ -163,6 +165,8 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
       if (!map.has(k)) map.set(k, []);
       map.get(k)!.push(c);
     }
+    // Dentro de cada grupo, lo urgente siempre arriba (sort estable).
+    for (const arr of Array.from(map.values())) arr.sort((a: AnyRecord, b: AnyRecord) => Number(esUrgente(b)) - Number(esUrgente(a)));
     const entries = Array.from(map.entries());
     // Por fecha: más reciente primero. Resto: alfabético.
     if (filtro === "fecha") return entries.sort((a, b) => b[0].localeCompare(a[0]));
