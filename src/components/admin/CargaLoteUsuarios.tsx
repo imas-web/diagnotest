@@ -27,6 +27,28 @@ const ROSTER: Fila[] = [
   { nombre: "Pre Analítica 2", email: "preanalitica2@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
   { nombre: "Pre Analítica 3", email: "preanalitica3@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
   { nombre: "Pre Analítica 4", email: "preanalitica4@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  // Reemplazo de las cuentas genéricas "Pre Analítica N" de arriba por una
+  // cuenta nominal por persona — mismos nombres que ya están en
+  // lib/preanalitica/responsables.ts (la lista fija de quién puede marcar
+  // Control 1/Control 2).
+  { nombre: "Santiago", email: "santiago@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Veronica", email: "veronica@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Candela", email: "candela@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Catalina", email: "catalina@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Soledad", email: "soledad@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Milagros", email: "milagros@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Laly", email: "laly@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Nadia", email: "nadia@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Antonella", email: "antonella@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Florencia", email: "florencia@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Oriana", email: "oriana@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Agus", email: "agus@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Patito", email: "patito@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Gabriela", email: "gabriela@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Bruno", email: "bruno@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Aimara", email: "aimara@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Kevin", email: "kevin@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
+  { nombre: "Laura", email: "laura@diagnotest.com", rol: "preanalitica", grupo: "Preanalítica" },
   { nombre: "Administración 1", email: "admin1@diagnotest.com", rol: "chat", grupo: "Administración" },
   { nombre: "Administración 2", email: "admin2@diagnotest.com", rol: "chat", grupo: "Administración" },
   { nombre: "Administración 3", email: "admin3@diagnotest.com", rol: "chat", grupo: "Administración" },
