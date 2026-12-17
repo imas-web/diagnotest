@@ -6,22 +6,11 @@ import { ControlCard } from "@/components/ui/ControlCard";
 import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
 import { FiltroCadeteBubbles } from "@/components/preanalitica/FiltroCadeteBubbles";
 import { toast } from "@/components/ui/ToastNotification";
-import { todayISO, daysAgoISO } from "@/lib/utils/dates";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
 import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
-
-type Filtro = "fecha" | "personal" | "todos" | "urgentes" | "veterinaria";
-
-const FILTROS: { id: Filtro; label: string }[] = [
-  { id: "fecha", label: "Por fecha" },
-  { id: "personal", label: "Por personal" },
-  { id: "todos", label: "Todos" },
-  { id: "urgentes", label: "Urgentes primero" },
-  { id: "veterinaria", label: "Por veterinaria" },
-];
 
 type Etapa = "c1" | "c2";
 
@@ -35,18 +24,6 @@ const esUrgente = (c: AnyRecord) =>
 //   c2 → Control 1 en OK, falta el Control 2
 function etapaDe(c: AnyRecord): Etapa {
   return c.control_1 === "ok" ? "c2" : "c1";
-}
-
-// Encabezado legible para los grupos por fecha: "Hoy", "Ayer" o la fecha formateada.
-// El "hoy/ayer" se compara contra la fecha de Buenos Aires (no la del navegador).
-function etiquetaFecha(iso: string): string {
-  if (!iso || iso === "Sin fecha") return "Sin fecha";
-  if (iso === todayISO()) return "Hoy";
-  if (iso === daysAgoISO(1)) return "Ayer";
-  const [y, m, d] = iso.split("-");
-  return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString("es-AR", {
-    weekday: "long", day: "numeric", month: "long",
-  });
 }
 
 // "¿Quién controló?" (Control 1 y Control 2): con cada persona de
@@ -64,7 +41,6 @@ function etiquetaFecha(iso: string): string {
 export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();
   const [etapa, setEtapa] = useState<Etapa>("c1");
-  const [filtro, setFiltro] = useState<Filtro>("fecha");
   // Dos buscadores que filtran en vivo y se COMBINAN (acumulativos): mientras
   // haya algo escrito en "cadete", el filtro de veterinaria/código solo busca
   // dentro de ese cadete. El texto queda siempre visible (no se limpia solo),
@@ -143,35 +119,13 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     });
   }, [baseEtapa, qCadete, qVete]);
 
-  // Lista plana ordenada (para "Todos" y "Urgentes primero"). Lo urgente
-  // siempre arriba, sin importar el filtro elegido (sort estable: entre
+  // Lista única, siempre con lo urgente primero (sort estable: entre
   // urgentes, o entre no urgentes, se mantiene el orden que ya traían).
+  // Antes había que elegir "Urgentes primero" entre varios modos de orden;
+  // ahora es lo único que hay, así que se aplica siempre.
   const planos = useMemo(() => {
     return [...filtrados].sort((a, b) => Number(esUrgente(b)) - Number(esUrgente(a)));
   }, [filtrados]);
-
-  // Agrupación (para "Por fecha", "Por personal" y "Por veterinaria").
-  const grupos = useMemo(() => {
-    if (filtro !== "fecha" && filtro !== "personal" && filtro !== "veterinaria") return null;
-    const key = (c: AnyRecord) =>
-      filtro === "fecha"
-        ? c.retiro?.fecha_operativa ?? "Sin fecha"
-        : filtro === "personal"
-          ? c.retiro?.personal?.nombre ?? "Sin asignar"
-          : c.retiro?.veterinaria_texto_original ?? "Sin veterinaria";
-    const map = new Map<string, AnyRecord[]>();
-    for (const c of filtrados) {
-      const k = key(c);
-      if (!map.has(k)) map.set(k, []);
-      map.get(k)!.push(c);
-    }
-    // Dentro de cada grupo, lo urgente siempre arriba (sort estable).
-    for (const arr of Array.from(map.values())) arr.sort((a: AnyRecord, b: AnyRecord) => Number(esUrgente(b)) - Number(esUrgente(a)));
-    const entries = Array.from(map.entries());
-    // Por fecha: más reciente primero. Resto: alfabético.
-    if (filtro === "fecha") return entries.sort((a, b) => b[0].localeCompare(a[0]));
-    return entries.sort((a, b) => a[0].localeCompare(b[0], "es"));
-  }, [filtrados, filtro]);
 
   return (
     <div className="space-y-4">
@@ -237,14 +191,6 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
             </button>
           )}
         </div>
-        <div className="flex gap-1.5 flex-wrap">
-          {FILTROS.map((f) => (
-            <button key={f.id} onClick={() => setFiltro(f.id)}
-              className={`px-3 py-1.5 rounded-full border text-[11px] transition-all ${filtro === f.id ? "bg-g800 text-white border-g800" : "bg-white text-gy600 border-gy200 hover:border-g400 hover:text-g700"}`}>
-              {f.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Indicador de filtros combinados (acumulativos): muestra ambos a la vez
@@ -274,29 +220,11 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
         </div>
       )}
 
-      {grupos
-        ? grupos.map(([nombre, items]) => (
-            <div key={nombre} className="space-y-3.5">
-              <div className="flex items-center gap-2 pt-1">
-                {filtro === "fecha" && <i className="ti ti-calendar text-[13px] text-g600" />}
-                <span className="text-[12px] font-semibold text-gy700 capitalize">
-                  {filtro === "fecha" ? etiquetaFecha(nombre) : nombre}
-                </span>
-                <span className="text-[11px] text-gy400">({items.length})</span>
-                <div className="flex-1 h-px bg-gy100" />
-              </div>
-              {items.map((c) => (
-                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} usuarioNombre={usuarioNombre} />
-              ))}
-            </div>
-          ))
-        : (
-            <div className="space-y-3.5">
-              {planos.map((c: AnyRecord) => (
-                <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} usuarioNombre={usuarioNombre} />
-              ))}
-            </div>
-          )}
+      <div className="space-y-3.5">
+        {planos.map((c: AnyRecord) => (
+          <ControlCard key={c.id} control={c} tipo="pre" etapa={etapa} usuarioId={usuarioId} usuarioNombre={usuarioNombre} />
+        ))}
+      </div>
     </div>
   );
 }
