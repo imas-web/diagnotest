@@ -236,12 +236,15 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   //   Control 1 = Observar → 'observado'
   //   Control 2 = OK       → 'ok' (Controlado)
   //   Control 2 = Observar → 'observado'
-  async function guardarEtapa() {
+  async function guardarEtapa(forzar?: "ok" | "observar") {
     const esC1 = etapa === "c1";
-    const valor = esC1 ? ctrl1 : ctrl2;
+    const valor = forzar ?? (esC1 ? ctrl1 : ctrl2);
     const responsable = esC1 ? responsable1 : responsable2;
     if (!valor) { toast("warning", `Marcá el Control ${esC1 ? "1" : "2"} (OK u Observar)`); return; }
     if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    if (forzar) { if (esC1) setCtrl1(forzar); else setCtrl2(forzar); }
+    const nuevoCtrl1 = esC1 ? valor : ctrl1;
+    const nuevoCtrl2 = esC1 ? ctrl2 : valor;
 
     const nuevoEstado = valor === "observar" ? "observado" : esC1 ? "pendiente" : "ok";
     setSaving(true);
@@ -251,8 +254,8 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       body: JSON.stringify({
         controlId: control.id,
         estado: nuevoEstado,
-        control1: ctrl1 || null,
-        control2: ctrl2 || null,
+        control1: nuevoCtrl1 || null,
+        control2: nuevoCtrl2 || null,
         etiquetas,
         detalle: detalle || null,
         detalle2: detalle2 || null,
@@ -608,7 +611,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                 <option value="observar">Observar</option>
               </select>
               {/* Guardar inmediatamente debajo del desplegable del control */}
-              <button onClick={guardarEtapa} disabled={saving || savingEdicion}
+              <button onClick={() => guardarEtapa()} disabled={saving || savingEdicion}
                 className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-g700 text-white border border-g700 rounded-[6px] hover:bg-g800 disabled:opacity-50">
                 {saving
                   ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -629,6 +632,27 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                   multiple={etapa === "c1"}
                 />
               )}
+            </div>
+            {/* Acción rápida: un toque marca OK y guarda, sin tocar el
+                desplegable (equivalente a elegir "OK" + Guardar). Y una
+                cámara al lado para sacar la foto y que quede adjunta ya,
+                sin bajar hasta "Fotos adjuntas". */}
+            <div className="flex gap-2 ml-auto shrink-0">
+              <button type="button" onClick={() => guardarEtapa("ok")} disabled={saving || savingEdicion}
+                title="Marca OK y guarda de una"
+                className="flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold bg-g700 text-white rounded-[8px] hover:bg-g800 disabled:opacity-50">
+                {saving
+                  ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  : <i className="ti ti-check text-[16px]" />}
+                Todo bien
+              </button>
+              <button type="button" onClick={() => fotoCamInput.current?.click()} disabled={subiendoFoto}
+                title="Sacar foto y adjuntarla a esta ficha"
+                className="flex items-center justify-center w-[42px] h-[42px] bg-white text-gy600 border-2 border-gy200 rounded-[8px] hover:border-g500 hover:text-g700 disabled:opacity-50">
+                {subiendoFoto
+                  ? <span className="w-4 h-4 border-2 border-gy300 border-t-g600 rounded-full animate-spin" />
+                  : <i className="ti ti-camera text-[18px]" />}
+              </button>
             </div>
           </div>
         )}
