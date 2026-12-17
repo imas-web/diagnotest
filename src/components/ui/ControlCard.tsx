@@ -191,6 +191,12 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const fotoInput = useRef<HTMLInputElement>(null);
   const fotoCamInput = useRef<HTMLInputElement>(null);
+  // Cámara rápida (botón al lado de "Todo bien"/"Observar"): además de
+  // adjuntar la foto a la ficha, la manda al grupo de chat "Administración"
+  // con un mensaje automático — por eso va por un input/estado aparte del
+  // de "Fotos adjuntas" de más abajo, que no manda nada al chat.
+  const [enviandoFotoChat, setEnviandoFotoChat] = useState(false);
+  const fotoChatInput = useRef<HTMLInputElement>(null);
 
   // Automatización de estado sugerido a partir de los controles.
   const sugerido = ctrl1 === "observar" || ctrl2 === "observar"
@@ -400,6 +406,66 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     setSubiendoFoto(false);
     if (fotoInput.current) fotoInput.current.value = "";
     if (fotoCamInput.current) fotoCamInput.current.value = "";
+  }
+
+  // Botón de cámara rápida (Control 1/2): sube la foto, la deja adjunta a
+  // la ficha como siempre, y además la envía al grupo de chat
+  // "Administración" con un mensaje automático avisando de qué veterinaria es.
+  async function sacarFotoYEnviarChat(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setEnviandoFotoChat(true);
+    const supabase = createClient();
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from("comprobantes").upload(path, file, {
+      cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
+    });
+    if (upErr) {
+      toast("error", "No se pudo subir la foto: " + upErr.message);
+      setEnviandoFotoChat(false);
+      return;
+    }
+    const url = supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl;
+
+    const nuevas = [...fotos, url];
+    const ok = await persistirFotos(nuevas);
+    if (ok) setFotos(nuevas);
+
+    try {
+      const resGrupos = await fetch("/api/chat/grupos");
+      const jsonGrupos = await resGrupos.json().catch(() => ({}));
+      const grupos = (jsonGrupos.grupos ?? []) as { id: string; nombre: string }[];
+      const normalizar = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const grupo = grupos.find((g) => normalizar(g.nombre) === "administracion");
+      if (!grupo) {
+        toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Administración" en el chat');
+      } else {
+        const resMsg = await fetch("/api/chat/mensajes/enviar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            conversacionId: grupo.id,
+            contenido: `Te envío la foto de la orden de la veterinaria ${vetNombre || "—"}`,
+            adjuntoUrl: url,
+            adjuntoTipo: "imagen",
+            adjuntoNombre: file.name,
+          }),
+        });
+        if (!resMsg.ok) {
+          const j = await resMsg.json().catch(() => ({}));
+          toast("warning", "Foto guardada, pero no se pudo enviar al chat: " + (j.error ?? ""));
+        } else {
+          toast("success", "Foto guardada y enviada a Administración ✓");
+        }
+      }
+    } catch {
+      toast("warning", "Foto guardada, pero falló el envío al chat");
+    }
+
+    setEnviandoFotoChat(false);
+    if (fotoChatInput.current) fotoChatInput.current.value = "";
   }
 
   async function quitarFoto(url: string) {
@@ -634,10 +700,12 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                   : <i className="ti ti-flag-2 text-[15px]" />}
                 Observar
               </button>
-              <button type="button" onClick={() => fotoCamInput.current?.click()} disabled={subiendoFoto}
-                title="Sacar foto y adjuntarla a esta ficha"
+              <input ref={fotoChatInput} type="file" accept="image/*" capture="environment" className="hidden"
+                onChange={(e) => sacarFotoYEnviarChat(e.target.files)} />
+              <button type="button" onClick={() => fotoChatInput.current?.click()} disabled={enviandoFotoChat}
+                title="Sacar foto, adjuntarla a la ficha y enviarla al chat de Administración"
                 className="flex items-center justify-center w-[42px] h-[42px] bg-white text-gy600 border-2 border-gy200 rounded-[8px] hover:border-g500 hover:text-g700 disabled:opacity-50">
-                {subiendoFoto
+                {enviandoFotoChat
                   ? <span className="w-4 h-4 border-2 border-gy300 border-t-g600 rounded-full animate-spin" />
                   : <i className="ti ti-camera text-[18px]" />}
               </button>
