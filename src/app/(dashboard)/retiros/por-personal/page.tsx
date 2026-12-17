@@ -3,7 +3,7 @@ import { Topbar } from "@/components/layout/Topbar";
 import { StatCard } from "@/components/ui/StatCard";
 import { PillStatus } from "@/components/ui/PillStatus";
 import { fmtMoneySign } from "@/lib/utils/format";
-import { formatTime, todayISO } from "@/lib/utils/dates";
+import { formatTime, todayISO, daysAgoISO } from "@/lib/utils/dates";
 import { RecaudadoHoy } from "@/components/caja/RecaudadoHoy";
 import { EditarRetiro } from "@/components/retiros/EditarRetiro";
 import { CadeteBubbles } from "@/components/retiros/CadeteBubbles";
@@ -18,6 +18,7 @@ export default async function PorPersonalPage({
   // Mismos roles que ya puede editar /api/retiros/editar.
   const canEditar = ["dueno", "super_admin", "jefe_logistica"].includes(profile?.rol ?? "");
   const today = todayISO();
+  const yesterday = daysAgoISO(1);
   const { personal: personalParam, fecha: fechaParam } = await searchParams;
   const fecha = fechaParam || today;
 
@@ -49,15 +50,25 @@ export default async function PorPersonalPage({
           {/* Burbujas con iniciales: un toque y se filtra por ese cadete, sin necesidad de elegir en un desplegable */}
           <CadeteBubbles personal={personal ?? []} selectedId={selectedId} fecha={fecha} />
 
-          {/* Form GET: al enviar recarga la página conservando el cadete elegido, con otra fecha */}
-          <form className="flex gap-2.5 items-center ml-auto">
-            <input type="hidden" name="personal" value={selectedId} />
-            <input type="date" name="fecha" defaultValue={fecha}
-              className="px-3 py-2 border-2 border-gy200 rounded-[6px] text-[13px] bg-gy50 focus:outline-none focus:border-g500 w-40" />
-            <button type="submit" className="flex items-center gap-1.5 px-3.5 py-2 bg-g800 text-white text-[12px] font-medium rounded-[6px] hover:bg-g700">
-              <i className="ti ti-filter" /> Filtrar
-            </button>
-          </form>
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            {/* Hoy / Ayer: un toque, sin tener que mover la ruedita de fecha */}
+            {[{ label: "Hoy", value: today }, { label: "Ayer", value: yesterday }].map((d) => (
+              <a key={d.value} href={`/retiros/por-personal?personal=${selectedId}&fecha=${d.value}`}
+                className={`px-3.5 py-2 text-[12px] font-semibold rounded-[6px] ${fecha === d.value ? "bg-g800 text-white" : "bg-gy50 text-gy600 border-2 border-gy200 hover:border-g500"}`}>
+                {d.label}
+              </a>
+            ))}
+            {/* Otra fecha: para el caso excepcional de buscar un día anterior */}
+            <form className="flex gap-1.5 items-center">
+              <input type="hidden" name="personal" value={selectedId} />
+              <input type="date" name="fecha" defaultValue={fecha}
+                className="px-2.5 py-2 border-2 border-gy200 rounded-[6px] text-[12px] bg-gy50 focus:outline-none focus:border-g500 w-[132px]" />
+              <button type="submit" className="flex items-center justify-center w-[34px] h-[34px] bg-gy50 border-2 border-gy200 text-gy600 rounded-[6px] hover:border-g500"
+                title="Buscar por esa fecha">
+                <i className="ti ti-filter" />
+              </button>
+            </form>
+          </div>
         </div>
 
         <div className="grid grid-cols-4 gap-3.5">
