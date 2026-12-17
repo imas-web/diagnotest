@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ControlCard } from "@/components/ui/ControlCard";
 import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
+import { FiltroCadeteBubbles } from "@/components/preanalitica/FiltroCadeteBubbles";
 import { toast } from "@/components/ui/ToastNotification";
 import { todayISO, daysAgoISO } from "@/lib/utils/dates";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
@@ -110,10 +111,23 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
   const c1Count = useMemo(() => pendientes.filter((c) => etapaDe(c) === "c1").length, [pendientes]);
   const c2Count = useMemo(() => pendientes.filter((c) => etapaDe(c) === "c2").length, [pendientes]);
 
+  // Base de la etapa actual, antes de aplicar los buscadores — de acá sale
+  // la lista de cadetes disponibles para las burbujas (siempre los que
+  // tienen algo pendiente ahora, sin repetidos, orden alfabético).
+  const baseEtapa = useMemo(() => pendientes.filter((c) => etapaDe(c) === etapa), [pendientes, etapa]);
+  const cadetesDisponibles = useMemo(() => {
+    const nombres = new Set<string>();
+    for (const c of baseEtapa) {
+      const n = c.retiro?.personal?.nombre;
+      if (n) nombres.add(n);
+    }
+    return Array.from(nombres).sort((a, b) => a.localeCompare(b, "es"));
+  }, [baseEtapa]);
+
   const filtrados = useMemo(() => {
     const qc = qCadete.trim().toLowerCase();
     const qv = qVete.trim().toLowerCase();
-    const base = pendientes.filter((c) => etapaDe(c) === etapa);
+    const base = baseEtapa;
     if (!qc && !qv) return base;
     return base.filter((c) => {
       const r = c.retiro ?? {};
@@ -123,7 +137,7 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
         .some((v) => String(v ?? "").toLowerCase().includes(qv));
       return okCadete && okVete;
     });
-  }, [pendientes, qCadete, qVete, etapa]);
+  }, [baseEtapa, qCadete, qVete]);
 
   // Lista plana ordenada (para "Todos" y "Urgentes primero").
   const planos = useMemo(() => {
@@ -197,24 +211,13 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
         </div>
       )}
 
+      {/* Burbujas de cadetes: un toque filtra por ese cadete (tocar de nuevo
+          lo saca), sin tener que escribir ni mover nada — todos a la vista,
+          se acomodan en varias filas en vez de haber que scrollear. */}
+      <FiltroCadeteBubbles nombres={cadetesDisponibles} activo={qCadete} onSelect={setQCadete} />
+
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="relative flex-1 min-w-[170px] max-w-[260px]">
-          <i className="ti ti-user absolute left-3 top-1/2 -translate-y-1/2 text-gy400 text-[14px]" />
-          <input
-            type="text"
-            value={qCadete}
-            onChange={(e) => setQCadete(e.target.value)}
-            placeholder="Filtrar por cadete…"
-            className="w-full pl-8 pr-8 py-1.5 border-2 border-gy200 rounded-[8px] text-[12px] bg-gy50 focus:outline-none focus:border-g500 focus:bg-white"
-          />
-          {qCadete && (
-            <button type="button" onClick={() => setQCadete("")} title="Limpiar"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gy400 hover:text-gy700">
-              <i className="ti ti-x text-[13px]" />
-            </button>
-          )}
-        </div>
-        <div className="relative flex-1 min-w-[170px] max-w-[260px]">
+        <div className="relative flex-1 min-w-[170px] max-w-[320px]">
           <i className="ti ti-building-store absolute left-3 top-1/2 -translate-y-1/2 text-gy400 text-[14px]" />
           <input
             type="text"
