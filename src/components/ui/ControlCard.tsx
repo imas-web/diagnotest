@@ -279,6 +279,40 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     router.refresh();
   }
 
+  // Para cuando la misma persona hace Control 1 y Control 2 de una (llegaron
+  // todos los cadetes juntos y no da el tiempo de esperar el turno de
+  // Control 2 en otro momento): marca los dos controles OK y el estado final
+  // "Controlado OK" en un solo guardado, sin pasar por la solapa Control 2.
+  // Solo tiene sentido desde Control 1 — si hay que observar, ya alcanza con
+  // "Observar" de siempre (saca la ficha del circuito igual).
+  async function guardarAmbosControles() {
+    const responsable = esCuentaFija ? miResponsableFijo : responsable1;
+    if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    setCtrl1("ok");
+    setCtrl2("ok");
+    setSaving(true);
+    const res = await fetch("/api/preanalitica/validar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        controlId: control.id,
+        estado: "ok",
+        control1: "ok",
+        control2: "ok",
+        etiquetas,
+        detalle: detalle || null,
+        detalle2: detalle2 || null,
+        responsable1: responsable,
+        responsable2: responsable,
+      }),
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
+    toast("success", "Control 1 y Control 2 OK · Controlado ✓");
+    router.refresh();
+  }
+
   // Guarda correcciones (etiquetas, detalle, responsable) SIN controlar: el
   // registro queda pendiente en la misma etapa (no marca OK ni Observado). Sirve
   // para corregir un dato mal cargado sin sacarlo de la bandeja.
@@ -712,6 +746,19 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
               </button>
             </div>
           </div>
+        )}
+
+        {/* Para cuando la misma persona hace los dos controles (llegaron
+            todos los cadetes juntos y no da el tiempo de esperar el turno
+            de Control 2): un toque marca Control 1 y Control 2 OK de una,
+            sin pasar por la solapa de Control 2. Solo desde Control 1. */}
+        {tipo === "pre" && etapa === "c1" && (
+          <button type="button" onClick={guardarAmbosControles} disabled={saving || savingEdicion}
+            title="Si vos mismo vas a hacer los dos controles, marca Control 1 y Control 2 OK de una"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 mb-3 text-[11.5px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-[8px] hover:bg-blue-100 disabled:opacity-50">
+            <i className="ti ti-stack-2 text-[14px]" />
+            ¿Hacés vos los dos controles? Marcar Control 1 y 2 OK de una
+          </button>
         )}
 
         {/* Controls preanalítica (solo Observados): control 1 / control 2 / estado */}
