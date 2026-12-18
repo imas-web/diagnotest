@@ -37,7 +37,7 @@ export default async function PreanaliticaPage() {
       retiro:retiro_id!inner(
         id, cantidad_muestras, comentarios, urgente, fecha_operativa, timestamp_carga,
         veterinaria_texto_original, codigo_original, comprobante_url, segunda_visita, pedido_id,
-        personal_id, personal:personal_id(nombre),
+        personal_id, personal:personal_id(nombre, zona:zona_base_id(nombre)),
         veterinaria:veterinaria_id(codigo, nombre)
       )
     `;

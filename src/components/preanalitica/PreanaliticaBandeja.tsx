@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ControlCard } from "@/components/ui/ControlCard";
 import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
-import { FiltroCadeteBubbles } from "@/components/preanalitica/FiltroCadeteBubbles";
+import { FiltroCadeteBubbles, type CadeteBubble } from "@/components/preanalitica/FiltroCadeteBubbles";
 import { BolsasCadete } from "@/components/preanalitica/BolsasCadete";
 import { toast } from "@/components/ui/ToastNotification";
 import { todayISO } from "@/lib/utils/dates";
@@ -48,11 +48,12 @@ function etapaDe(c: AnyRecord): EtapaDato {
 export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();
   const [etapa, setEtapa] = useState<EtapaTab>("c1");
-  // Dos buscadores que filtran en vivo y se COMBINAN (acumulativos): mientras
-  // haya algo escrito en "cadete", el filtro de veterinaria/código solo busca
-  // dentro de ese cadete. El texto queda siempre visible (no se limpia solo),
-  // así nunca se "pierde" un filtro al aplicar el otro.
-  const [qCadete, setQCadete] = useState("");
+  // qCadeteId identifica por id (no por nombre): hay cadetes distintos con
+  // el mismo nombre (ej. dos "Franco"), y filtrar por nombre los mezclaba a
+  // los dos. El buscador de veterinaria/código se combina con el cadete
+  // elegido (acumulativos): el texto queda siempre visible, así nunca se
+  // "pierde" un filtro al aplicar el otro.
+  const [qCadeteId, setQCadeteId] = useState("");
   const [qVete, setQVete] = useState("");
 
   // Responsables de Control 1 (lote, para todo el día). Arranca vacío en el
@@ -107,50 +108,42 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     () => pendientes.filter((c) => etapaDe(c) === (etapa === "ambos" ? "c1" : etapa)),
     [pendientes, etapa]
   );
+  // Lista de cadetes (burbujas), deduplicada por id — no por nombre, porque
+  // dos cadetes distintos pueden llamarse igual (ver nota de arriba).
   const cadetesDisponibles = useMemo(() => {
-    const nombres = new Set<string>();
+    const porId = new Map<string, CadeteBubble>();
     for (const c of baseEtapa) {
-      const n = c.retiro?.personal?.nombre;
-      if (n) nombres.add(n);
-    }
-    return Array.from(nombres).sort((a, b) => a.localeCompare(b, "es"));
-  }, [baseEtapa]);
-
-  // id de cada cadete por nombre (para el widget de Bolsas, que necesita el
-  // id — el nombre de la burbuja no alcanza para guardar).
-  const cadeteIdPorNombre = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const c of baseEtapa) {
-      const n = c.retiro?.personal?.nombre;
       const id = c.retiro?.personal_id;
-      if (n && id && !m.has(n)) m.set(n, id);
+      const nombre = c.retiro?.personal?.nombre;
+      if (id && nombre && !porId.has(id)) {
+        porId.set(id, { id, nombre, zona: c.retiro?.personal?.zona?.nombre ?? null });
+      }
     }
-    return m;
+    return Array.from(porId.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   }, [baseEtapa]);
-  const personalIdSeleccionado = qCadete.trim() ? cadeteIdPorNombre.get(qCadete) : undefined;
+  const cadeteSeleccionado = cadetesDisponibles.find((p) => p.id === qCadeteId);
 
   // Lo que falta marcar del cadete elegido en la burbuja (ignora el buscador
   // de veterinaria: aunque esté acotando la vista, la alerta de abajo
   // necesita ver TODO lo pendiente de ese cadete para no tapar un caso).
   const pendientesCadete = useMemo(() => {
-    if (!qCadete.trim()) return [];
-    return baseEtapa.filter((c) => c.retiro?.personal?.nombre === qCadete);
-  }, [baseEtapa, qCadete]);
+    if (!qCadeteId) return [];
+    return baseEtapa.filter((c) => c.retiro?.personal_id === qCadeteId);
+  }, [baseEtapa, qCadeteId]);
 
   const filtrados = useMemo(() => {
-    const qc = qCadete.trim().toLowerCase();
     const qv = qVete.trim().toLowerCase();
     const base = baseEtapa;
-    if (!qc && !qv) return base;
+    if (!qCadeteId && !qv) return base;
     return base.filter((c) => {
       const r = c.retiro ?? {};
-      const okCadete = !qc || String(r.personal?.nombre ?? "").toLowerCase().includes(qc);
+      const okCadete = !qCadeteId || r.personal_id === qCadeteId;
       const etiquetas = Array.isArray(c.etiquetas) ? c.etiquetas : [];
       const okVete = !qv || [r.veterinaria_texto_original, r.codigo_original, ...etiquetas]
         .some((v) => String(v ?? "").toLowerCase().includes(qv));
       return okCadete && okVete;
     });
-  }, [baseEtapa, qCadete, qVete]);
+  }, [baseEtapa, qCadeteId, qVete]);
 
   // Lista única, siempre con lo urgente primero (sort estable: entre
   // urgentes, o entre no urgentes, se mantiene el orden que ya traían).
@@ -208,23 +201,23 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
       {/* Burbujas de cadetes: un toque filtra por ese cadete (tocar de nuevo
           lo saca), sin tener que escribir ni mover nada — todos a la vista,
           se acomodan en varias filas en vez de haber que scrollear. */}
-      <FiltroCadeteBubbles nombres={cadetesDisponibles} activo={qCadete} onSelect={setQCadete} />
+      <FiltroCadeteBubbles personal={cadetesDisponibles} activo={qCadeteId} onSelect={setQCadeteId} />
 
       {/* Bolsas: carga rápida acá, al lado de la burbuja del cadete elegido —
           la tabla de arriba de toda la página quedaba lejos y no se usaba. */}
-      {qCadete.trim() && personalIdSeleccionado && (
-        <BolsasCadete personalId={personalIdSeleccionado} nombre={qCadete} fecha={todayISO()} />
+      {cadeteSeleccionado && (
+        <BolsasCadete personalId={cadeteSeleccionado.id} nombre={cadeteSeleccionado.nombre} fecha={todayISO()} />
       )}
 
       {/* Alerta: mientras se está controlando por cadete (siempre así), avisa
           si queda alguna ficha suya sin marcar — para resolverlo en el
           momento antes de pasar a la burbuja de otro cadete. */}
-      {qCadete.trim() && pendientesCadete.length > 0 && (
+      {cadeteSeleccionado && pendientesCadete.length > 0 && (
         <div className="flex items-start gap-2.5 rounded-[10px] border-2 border-red-300 bg-red-50 px-3.5 py-3">
           <i className="ti ti-alert-triangle text-red-600 text-[18px] mt-0.5" />
           <div className="text-[12px] text-red-700 leading-relaxed">
             <span className="font-bold">
-              Todavía falta marcar {pendientesCadete.length} ficha{pendientesCadete.length > 1 ? "s" : ""} de {qCadete}:
+              Todavía falta marcar {pendientesCadete.length} ficha{pendientesCadete.length > 1 ? "s" : ""} de {cadeteSeleccionado.nombre}{cadeteSeleccionado.zona ? ` (${cadeteSeleccionado.zona})` : ""}:
             </span>{" "}
             {pendientesCadete
               .map((c) => c.retiro?.codigo_original ?? c.retiro?.veterinaria?.codigo ?? "—")
@@ -254,28 +247,28 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
 
       {/* Indicador de filtros combinados (acumulativos): muestra ambos a la vez
           y permite limpiarlos juntos. */}
-      {(qCadete.trim() || qVete.trim()) && (
+      {(cadeteSeleccionado || qVete.trim()) && (
         <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
           <span className="text-gy400">Filtrando</span>
-          {qCadete.trim() && (
+          {cadeteSeleccionado && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-g50 text-g700 border border-g700/30">
-              <i className="ti ti-user text-[11px]" />{qCadete.trim()}
+              <i className="ti ti-user text-[11px]" />{cadeteSeleccionado.nombre}{cadeteSeleccionado.zona ? ` (${cadeteSeleccionado.zona})` : ""}
             </span>
           )}
-          {qCadete.trim() && qVete.trim() && <span className="text-gy400">+</span>}
+          {cadeteSeleccionado && qVete.trim() && <span className="text-gy400">+</span>}
           {qVete.trim() && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-g50 text-g700 border border-g700/30">
               <i className="ti ti-building-store text-[11px]" />{qVete.trim()}
             </span>
           )}
-          <button onClick={() => { setQCadete(""); setQVete(""); }}
+          <button onClick={() => { setQCadeteId(""); setQVete(""); }}
             className="ml-1 text-gy500 hover:text-gy800 underline">Limpiar todo</button>
         </div>
       )}
 
       {!filtrados.length && (
         <div className="py-12 text-center text-gy400">
-          {qCadete.trim() || qVete.trim() ? "Sin resultados para la búsqueda" : "Sin retiros pendientes de control"}
+          {cadeteSeleccionado || qVete.trim() ? "Sin resultados para la búsqueda" : "Sin retiros pendientes de control"}
         </div>
       )}
 
