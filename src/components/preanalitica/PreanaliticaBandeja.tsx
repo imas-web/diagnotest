@@ -3,12 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ControlCard } from "@/components/ui/ControlCard";
-import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelector";
 import { FiltroCadeteBubbles, type CadeteBubble } from "@/components/preanalitica/FiltroCadeteBubbles";
 import { BolsasCadete } from "@/components/preanalitica/BolsasCadete";
-import { toast } from "@/components/ui/ToastNotification";
 import { todayISO } from "@/lib/utils/dates";
-import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
 import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -39,11 +36,9 @@ function etapaDe(c: AnyRecord): EtapaDato {
 // ver ControlCard (usuarioNombre / esCuentaFija). Ya no hace falta elegir
 // nombre ficha por ficha, ni fijar de antemano "hoy son estos 2" para
 // Control 1: da igual cuánta gente ayude, cada una queda su propia marca.
-//
-// El botón de abajo ("aplicar en lote") y el selector manual de
-// ResponsableSelector quedan como respaldo para cuando quien mira la ficha
-// NO es una cuenta fija (ej. Dirección corrigiendo un caso puntual) o para
-// corregir registros viejos en banda.
+// (El selector manual sigue como respaldo DENTRO de la ficha, para cuando
+// quien mira no es una cuenta fija — ej. Dirección corrigiendo un caso
+// puntual — pero el panel de aplicar en lote de acá ya no hace falta.)
 
 export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { controles: AnyRecord[]; usuarioId: string; usuarioNombre?: string }) {
   const router = useRouter();
@@ -56,14 +51,6 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
   const [qCadeteId, setQCadeteId] = useState("");
   const [qVete, setQVete] = useState("");
 
-  // Responsables de Control 1 (lote, para todo el día). Arranca vacío en el
-  // render del servidor y se completa apenas monta (localStorage no existe
-  // en el servidor) con lo último aplicado desde esta cuenta, solo para no
-  // tener que re-tipear los mismos 2 nombres cada vez que se entra.
-  const [respC1, setRespC1] = useState<string | null>(null);
-  useEffect(() => { setRespC1(leerRespGuardado("c1", usuarioId)); }, [usuarioId]);
-  const [aplicandoC1, setAplicandoC1] = useState(false);
-
   // Refresco automático: sin esto, cuando Control 1 termina una ficha no
   // aparece en Control 2 hasta que alguien recargue a mano (F5) o toque
   // "Actualizar". router.refresh() vuelve a pedir los datos frescos del
@@ -72,26 +59,6 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     const id = setInterval(() => router.refresh(), 15000);
     return () => clearInterval(id);
   }, [router]);
-
-  async function aplicarResponsableC1() {
-    if (!(respC1 ?? "").trim()) { toast("error", "Marcá quién controla en Control 1"); return; }
-    setAplicandoC1(true);
-    const res = await fetch("/api/preanalitica/responsable-masivo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ responsable: respC1 }),
-    });
-    const json = await res.json().catch(() => ({}));
-    setAplicandoC1(false);
-    if (!res.ok) { toast("error", json.error ?? "No se pudo aplicar"); return; }
-    toast("success", `Aplicado a ${json.actualizados ?? 0} ficha(s) de Control 1 — se va a repetir solo en lo que entre durante el día ✓`);
-    router.refresh();
-  }
-
-  function cambiarRespC1(v: string | null) {
-    setRespC1(v);
-    guardarResp("c1", usuarioId, v);
-  }
 
   // En la bandeja solo se trabajan los pendientes; los observados tienen su
   // propia pantalla. Se reparten en dos solapas según la etapa del control.
@@ -177,26 +144,6 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
           <i className="ti ti-refresh text-[15px]" /> Actualizar
         </button>
       </div>
-
-      {/* Solo Control 1: 2 personas fijas para todo el día, aplicado en lote
-          a lo pendiente + heredado automáticamente por lo que vaya entrando. */}
-      {etapa === "c1" && (
-        <div className="bg-g50/60 border border-g700/20 rounded-[12px] p-3.5 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <i className="ti ti-users text-g700 text-[15px]" />
-            <span className="text-[13px] font-semibold text-g800">¿Quiénes controlan en Control 1 hoy?</span>
-            <span className="text-[11px] text-gy500">se aplica a toda la bandeja y se repite solo en lo que vaya entrando</span>
-          </div>
-          <ResponsableSelector value={respC1} onChange={cambiarRespC1} />
-          <button type="button" onClick={aplicarResponsableC1} disabled={aplicandoC1}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-g800 text-white text-[12px] font-semibold rounded-[8px] hover:bg-g700 disabled:opacity-50">
-            {aplicandoC1
-              ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-              : <i className="ti ti-users-group text-[14px]" />}
-            Aplicar a Control 1
-          </button>
-        </div>
-      )}
 
       {/* Burbujas de cadetes: un toque filtra por ese cadete (tocar de nuevo
           lo saca), sin tener que escribir ni mover nada — todos a la vista,
