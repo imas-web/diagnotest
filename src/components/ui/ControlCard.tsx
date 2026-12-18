@@ -268,35 +268,50 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     const responsable = esC1 ? responsable1 : responsable2;
     if (!valor) { toast("warning", `Marcá el Control ${esC1 ? "1" : "2"} (OK u Observar)`); return; }
     if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    // Se marca en la pantalla de una (se siente instantáneo), pero si el
+    // guardado falla (sin señal, se corta la conexión) hay que volver atrás
+    // el valor anterior — si no, la ficha queda viéndose "marcada" en este
+    // celular aunque el servidor nunca la haya recibido.
+    const previo = esC1 ? ctrl1 : ctrl2;
     if (forzar) { if (esC1) setCtrl1(forzar); else setCtrl2(forzar); }
     const nuevoCtrl1 = esC1 ? valor : ctrl1;
     const nuevoCtrl2 = esC1 ? ctrl2 : valor;
 
     const nuevoEstado = valor === "observar" ? "observado" : esC1 ? "pendiente" : "ok";
     setSaving(true);
-    const res = await fetch("/api/preanalitica/validar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        controlId: control.id,
-        estado: nuevoEstado,
-        control1: nuevoCtrl1 || null,
-        control2: nuevoCtrl2 || null,
-        etiquetas,
-        detalle: detalle || null,
-        detalle2: detalle2 || null,
-        responsable1: responsable1 || null,
-        responsable2: responsable2 || null,
-      }),
-    });
-    const json = await res.json();
-    setSaving(false);
-    if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
-    const msg = valor === "observar"
-      ? "Pasó a Observados"
-      : esC1 ? "Control 1 OK · pasa a Control 2 ✓" : "Controlado ✓";
-    toast("success", msg);
-    router.refresh();
+    try {
+      const res = await fetch("/api/preanalitica/validar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlId: control.id,
+          estado: nuevoEstado,
+          control1: nuevoCtrl1 || null,
+          control2: nuevoCtrl2 || null,
+          etiquetas,
+          detalle: detalle || null,
+          detalle2: detalle2 || null,
+          responsable1: responsable1 || null,
+          responsable2: responsable2 || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (forzar) { if (esC1) setCtrl1(previo); else setCtrl2(previo); }
+        toast("error", json.error ?? "Error al guardar");
+        return;
+      }
+      const msg = valor === "observar"
+        ? "Pasó a Observados"
+        : esC1 ? "Control 1 OK · pasa a Control 2 ✓" : "Controlado ✓";
+      toast("success", msg);
+      router.refresh();
+    } catch {
+      if (forzar) { if (esC1) setCtrl1(previo); else setCtrl2(previo); }
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSaving(false);
+    }
   }
 
   // Para cuando la misma persona hace Control 1 y Control 2 de una (llegaron
@@ -308,29 +323,43 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   async function guardarAmbosControles() {
     const responsable = esCuentaFija ? miResponsableFijo : responsable1;
     if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    const previo1 = ctrl1;
+    const previo2 = ctrl2;
     setCtrl1("ok");
     setCtrl2("ok");
     setSaving(true);
-    const res = await fetch("/api/preanalitica/validar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        controlId: control.id,
-        estado: "ok",
-        control1: "ok",
-        control2: "ok",
-        etiquetas,
-        detalle: detalle || null,
-        detalle2: detalle2 || null,
-        responsable1: responsable,
-        responsable2: responsable,
-      }),
-    });
-    const json = await res.json();
-    setSaving(false);
-    if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
-    toast("success", "Control 1 y Control 2 OK · Controlado ✓");
-    router.refresh();
+    try {
+      const res = await fetch("/api/preanalitica/validar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlId: control.id,
+          estado: "ok",
+          control1: "ok",
+          control2: "ok",
+          etiquetas,
+          detalle: detalle || null,
+          detalle2: detalle2 || null,
+          responsable1: responsable,
+          responsable2: responsable,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCtrl1(previo1);
+        setCtrl2(previo2);
+        toast("error", json.error ?? "Error al guardar");
+        return;
+      }
+      toast("success", "Control 1 y Control 2 OK · Controlado ✓");
+      router.refresh();
+    } catch {
+      setCtrl1(previo1);
+      setCtrl2(previo2);
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSaving(false);
+    }
   }
 
   // Guarda correcciones (etiquetas, detalle, responsable) SIN controlar: el
@@ -338,26 +367,31 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   // para corregir un dato mal cargado sin sacarlo de la bandeja.
   async function guardarEdicion() {
     setSavingEdicion(true);
-    const res = await fetch("/api/preanalitica/validar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        controlId: control.id,
-        estado: "pendiente",
-        control1: control.control_1 ?? null,
-        control2: control.control_2 ?? null,
-        etiquetas,
-        detalle: detalle || null,
-        detalle2: detalle2 || null,
-        responsable1: responsable1 || null,
-        responsable2: responsable2 || null,
-      }),
-    });
-    const json = await res.json();
-    setSavingEdicion(false);
-    if (!res.ok) { toast("error", json.error ?? "No se pudo guardar"); return; }
-    toast("success", "Cambios guardados ✓");
-    router.refresh();
+    try {
+      const res = await fetch("/api/preanalitica/validar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlId: control.id,
+          estado: "pendiente",
+          control1: control.control_1 ?? null,
+          control2: control.control_2 ?? null,
+          etiquetas,
+          detalle: detalle || null,
+          detalle2: detalle2 || null,
+          responsable1: responsable1 || null,
+          responsable2: responsable2 || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { toast("error", json.error ?? "No se pudo guardar"); return; }
+      toast("success", "Cambios guardados ✓");
+      router.refresh();
+    } catch {
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSavingEdicion(false);
+    }
   }
 
   // Autoguardado de la observación del Control 2 al salir del campo — sin
@@ -375,36 +409,48 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   async function marcarDuplicado() {
     if (!window.confirm("¿Marcar este retiro como duplicado?\n\nPasa a Retiros → Duplicados, donde se puede confirmar o descartar. Sale de Observados.")) return;
     setSavingDuplicado(true);
-    const res = await fetch("/api/preanalitica/marcar-duplicado", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ controlId: control.id }),
-    });
-    const json = await res.json().catch(() => ({}));
-    setSavingDuplicado(false);
-    if (!res.ok) { toast("error", json.error ?? "No se pudo marcar como duplicado"); return; }
-    toast("success", "Enviado a Retiros → Duplicados ✓");
-    router.refresh();
+    try {
+      const res = await fetch("/api/preanalitica/marcar-duplicado", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ controlId: control.id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { toast("error", json.error ?? "No se pudo marcar como duplicado"); return; }
+      toast("success", "Enviado a Retiros → Duplicados ✓");
+      router.refresh();
+    } catch {
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSavingDuplicado(false);
+    }
   }
 
   async function guardarCodigo() {
     const nuevo = codigo.trim();
-    if (nuevo === (retiro?.codigo_original ?? "").trim()) return; // sin cambios
+    const anterior = (retiro?.codigo_original ?? "").trim();
+    if (nuevo === anterior) return; // sin cambios
     setSavingCodigo(true);
-    const res = await fetch("/api/retiros/codigo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ retiroId: retiro?.id, codigo: nuevo }),
-    });
-    const json = await res.json();
-    setSavingCodigo(false);
-    if (!res.ok) { toast("error", json.error ?? "No se pudo guardar el código"); return; }
-    setMatch(json.matched);
-    if (json.matched && json.veterinaria) {
-      setVetNombre(json.veterinaria.nombre);
-      toast("success", `Código vinculado a ${json.veterinaria.nombre}`);
-    } else {
-      toast("success", "Código guardado (sin coincidencia en el maestro)");
+    try {
+      const res = await fetch("/api/retiros/codigo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retiroId: retiro?.id, codigo: nuevo }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { toast("error", json.error ?? "No se pudo guardar el código"); setCodigo(anterior); return; }
+      setMatch(json.matched);
+      if (json.matched && json.veterinaria) {
+        setVetNombre(json.veterinaria.nombre);
+        toast("success", `Código vinculado a ${json.veterinaria.nombre}`);
+      } else {
+        toast("success", "Código guardado (sin coincidencia en el maestro)");
+      }
+    } catch {
+      setCodigo(anterior);
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSavingCodigo(false);
     }
   }
 
@@ -420,55 +466,71 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       return;
     }
     setSavingMuestras(true);
-    const res = await fetch("/api/retiros/muestras", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ retiroId: retiro?.id, cantidad: nueva }),
-    });
-    const json = await res.json();
-    setSavingMuestras(false);
-    if (!res.ok) { toast("error", json.error ?? "No se pudo guardar"); setMuestras(String(actual ?? "")); return; }
-    if (retiro) retiro.cantidad_muestras = nueva;
-    toast("success", "Cantidad de muestras actualizada ✓");
+    try {
+      const res = await fetch("/api/retiros/muestras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retiroId: retiro?.id, cantidad: nueva }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { toast("error", json.error ?? "No se pudo guardar"); setMuestras(String(actual ?? "")); return; }
+      if (retiro) retiro.cantidad_muestras = nueva;
+      toast("success", "Cantidad de muestras actualizada ✓");
+    } catch {
+      setMuestras(String(actual ?? ""));
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSavingMuestras(false);
+    }
   }
 
   // Persiste el listado de fotos en la base (las URLs ya están en el storage).
   async function persistirFotos(nuevas: string[]) {
-    const res = await fetch("/api/preanalitica/fotos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ controlId: control.id, fotos: nuevas }),
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      toast("error", json.error ?? "No se pudo guardar la foto");
+    try {
+      const res = await fetch("/api/preanalitica/fotos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ controlId: control.id, fotos: nuevas }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast("error", json.error ?? "No se pudo guardar la foto");
+        return false;
+      }
+      return true;
+    } catch {
+      toast("error", "Sin conexión — no se guardó la foto, probá de nuevo");
       return false;
     }
-    return true;
   }
 
   async function adjuntarFotos(files: FileList | null) {
     if (!files || files.length === 0) return;
     setSubiendoFoto(true);
-    const supabase = createClient();
-    const subidas: string[] = [];
-    for (const file of Array.from(files)) {
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-      const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase.storage.from("comprobantes").upload(path, file, {
-        cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
-      });
-      if (error) { toast("error", "No se pudo subir: " + error.message); continue; }
-      subidas.push(supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl);
+    try {
+      const supabase = createClient();
+      const subidas: string[] = [];
+      for (const file of Array.from(files)) {
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
+        const { error } = await supabase.storage.from("comprobantes").upload(path, file, {
+          cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
+        });
+        if (error) { toast("error", "No se pudo subir: " + error.message); continue; }
+        subidas.push(supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl);
+      }
+      if (subidas.length) {
+        const nuevas = [...fotos, ...subidas];
+        const ok = await persistirFotos(nuevas);
+        if (ok) { setFotos(nuevas); toast("success", `${subidas.length} foto(s) adjuntada(s) ✓`); }
+      }
+    } catch {
+      toast("error", "Sin conexión — no se pudo subir la foto, probá de nuevo");
+    } finally {
+      setSubiendoFoto(false);
+      if (fotoInput.current) fotoInput.current.value = "";
+      if (fotoCamInput.current) fotoCamInput.current.value = "";
     }
-    if (subidas.length) {
-      const nuevas = [...fotos, ...subidas];
-      const ok = await persistirFotos(nuevas);
-      if (ok) { setFotos(nuevas); toast("success", `${subidas.length} foto(s) adjuntada(s) ✓`); }
-    }
-    setSubiendoFoto(false);
-    if (fotoInput.current) fotoInput.current.value = "";
-    if (fotoCamInput.current) fotoCamInput.current.value = "";
   }
 
   // Botón de cámara rápida (Control 1/2): sube la foto, la deja adjunta a
@@ -478,58 +540,61 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     const file = files?.[0];
     if (!file) return;
     setEnviandoFotoChat(true);
-    const supabase = createClient();
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-    const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
-    const { error: upErr } = await supabase.storage.from("comprobantes").upload(path, file, {
-      cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
-    });
-    if (upErr) {
-      toast("error", "No se pudo subir la foto: " + upErr.message);
-      setEnviandoFotoChat(false);
-      return;
-    }
-    const url = supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl;
-
-    const nuevas = [...fotos, url];
-    const ok = await persistirFotos(nuevas);
-    if (ok) setFotos(nuevas);
-
     try {
-      const resGrupos = await fetch("/api/chat/grupos");
-      const jsonGrupos = await resGrupos.json().catch(() => ({}));
-      const grupos = (jsonGrupos.grupos ?? []) as { id: string; nombre: string }[];
-      // Sin tildes y sin separadores, para no fallar por "-" vs " " ni por acentos.
-      const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const grupo = grupos.find((g) => normalizar(g.nombre) === "preanaliticaadministracion");
-      if (!grupo) {
-        toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Preanalitica-administracion" en el chat');
-      } else {
-        const resMsg = await fetch("/api/chat/mensajes/enviar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: crypto.randomUUID(),
-            conversacionId: grupo.id,
-            contenido: `Te envío la foto de la orden de la veterinaria ${vetNombre || "—"}`,
-            adjuntoUrl: url,
-            adjuntoTipo: "imagen",
-            adjuntoNombre: file.name,
-          }),
-        });
-        if (!resMsg.ok) {
-          const j = await resMsg.json().catch(() => ({}));
-          toast("warning", "Foto guardada, pero no se pudo enviar al chat: " + (j.error ?? ""));
+      const supabase = createClient();
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+      const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from("comprobantes").upload(path, file, {
+        cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
+      });
+      if (upErr) {
+        toast("error", "No se pudo subir la foto: " + upErr.message);
+        return;
+      }
+      const url = supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl;
+
+      const nuevas = [...fotos, url];
+      const ok = await persistirFotos(nuevas);
+      if (ok) setFotos(nuevas);
+
+      try {
+        const resGrupos = await fetch("/api/chat/grupos");
+        const jsonGrupos = await resGrupos.json().catch(() => ({}));
+        const grupos = (jsonGrupos.grupos ?? []) as { id: string; nombre: string }[];
+        // Sin tildes y sin separadores, para no fallar por "-" vs " " ni por acentos.
+        const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const grupo = grupos.find((g) => normalizar(g.nombre) === "preanaliticaadministracion");
+        if (!grupo) {
+          toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Preanalitica-administracion" en el chat');
         } else {
-          toast("success", "Foto guardada y enviada a Administración ✓");
+          const resMsg = await fetch("/api/chat/mensajes/enviar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: crypto.randomUUID(),
+              conversacionId: grupo.id,
+              contenido: `Te envío la foto de la orden de la veterinaria ${vetNombre || "—"}`,
+              adjuntoUrl: url,
+              adjuntoTipo: "imagen",
+              adjuntoNombre: file.name,
+            }),
+          });
+          if (!resMsg.ok) {
+            const j = await resMsg.json().catch(() => ({}));
+            toast("warning", "Foto guardada, pero no se pudo enviar al chat: " + (j.error ?? ""));
+          } else {
+            toast("success", "Foto guardada y enviada a Administración ✓");
+          }
         }
+      } catch {
+        toast("warning", "Foto guardada, pero falló el envío al chat");
       }
     } catch {
-      toast("warning", "Foto guardada, pero falló el envío al chat");
+      toast("error", "Sin conexión — no se pudo subir la foto, probá de nuevo");
+    } finally {
+      setEnviandoFotoChat(false);
+      if (fotoChatInput.current) fotoChatInput.current.value = "";
     }
-
-    setEnviandoFotoChat(false);
-    if (fotoChatInput.current) fotoChatInput.current.value = "";
   }
 
   async function quitarFoto(url: string) {
@@ -544,56 +609,59 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       if (!window.confirm("Hay un control marcado como OBSERVAR.\n\n¿Seguro que querés forzar el estado a «Controlado OK»?")) return;
     }
     setSaving(true);
+    try {
+      if (tipo === "cob") {
+        // Cobranzas pasa por la API: setea responsable y registra en auditoría.
+        const res = await fetch("/api/cobranzas/validar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            controlId: control.id,
+            estado: newEstado,
+            // El monto no se valida en cobranzas; se adjudica el declarado para no generar diferencias.
+            importeValidado: Number(retiro?.importe_declarado) || 0,
+            detalle: detalle || null,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
+        toast("success", "Cobranza guardada ✓");
+        if (json.recibo && !json.recibo.ok) {
+          toast("warning", `Quedó adjudicado acá, pero el recibo en Interpracsys falló: ${json.recibo.info}`);
+        } else if (json.recibo?.ok) {
+          toast("success", "Recibo generado en Interpracsys ✓");
+        }
+        router.refresh();
+        return;
+      }
 
-    if (tipo === "cob") {
-      // Cobranzas pasa por la API: setea responsable y registra en auditoría.
-      const res = await fetch("/api/cobranzas/validar", {
+      const res = await fetch("/api/preanalitica/validar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           controlId: control.id,
           estado: newEstado,
-          // El monto no se valida en cobranzas; se adjudica el declarado para no generar diferencias.
-          importeValidado: Number(retiro?.importe_declarado) || 0,
+          control1: ctrl1 || null,
+          control2: ctrl2 || null,
+          etiquetas,
           detalle: detalle || null,
+          detalle2: detalle2 || null,
+          responsable1: responsable1 || null,
+          responsable2: responsable2 || null,
         }),
       });
-      const json = await res.json();
-      setSaving(false);
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
-      toast("success", "Cobranza guardada ✓");
-      if (json.recibo && !json.recibo.ok) {
-        toast("warning", `Quedó adjudicado acá, pero el recibo en Interpracsys falló: ${json.recibo.info}`);
-      } else if (json.recibo?.ok) {
-        toast("success", "Recibo generado en Interpracsys ✓");
-      }
+      // Confirmamos lo que quedó persistido para resaltarlo en verde.
+      setSavedCtrl1(ctrl1);
+      setSavedCtrl2(ctrl2);
+      toast("success", "Control guardado ✓");
       router.refresh();
-      return;
+    } catch {
+      toast("error", "Sin conexión — no se guardó, probá de nuevo");
+    } finally {
+      setSaving(false);
     }
-
-    const res = await fetch("/api/preanalitica/validar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        controlId: control.id,
-        estado: newEstado,
-        control1: ctrl1 || null,
-        control2: ctrl2 || null,
-        etiquetas,
-        detalle: detalle || null,
-        detalle2: detalle2 || null,
-        responsable1: responsable1 || null,
-        responsable2: responsable2 || null,
-      }),
-    });
-    const json = await res.json();
-    setSaving(false);
-    if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
-    // Confirmamos lo que quedó persistido para resaltarlo en verde.
-    setSavedCtrl1(ctrl1);
-    setSavedCtrl2(ctrl2);
-    toast("success", "Control guardado ✓");
-    router.refresh();
   }
 
   return (
