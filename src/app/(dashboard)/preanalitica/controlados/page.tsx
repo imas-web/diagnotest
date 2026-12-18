@@ -10,8 +10,9 @@ import { esCanceladoOAnulado, etiquetaRojo } from "@/lib/utils/preanalitica";
 import { landingPathForRole } from "@/lib/utils/roles";
 import { adjuntarIndicacionesPedido } from "@/lib/preanalitica/indicacionesPedido";
 
-// Caché corta (10s); cada acción revalida al instante vía revalidarPreanalitica().
-export const revalidate = 10;
+// Siempre dinámico (ver nota en /preanalitica/page.tsx): evita que una
+// regeneración en vuelo pise con datos viejos un guardado reciente.
+export const dynamic = "force-dynamic";
 
 const ROLES_BANDEJA = ["preanalitica", "dueno", "super_admin"];
 

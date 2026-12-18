@@ -8,10 +8,11 @@ import { MuestrasPorCadete } from "@/components/caja/MuestrasPorCadete";
 import { landingPathForRole } from "@/lib/utils/roles";
 import { adjuntarIndicacionesPedido } from "@/lib/preanalitica/indicacionesPedido";
 
-// Caché corta (10s) en vez de reconsultar en cada refresh: baja la carga sobre
-// la base (que amplificaba el "0" bajo presión) manteniendo datos casi frescos.
-// Cada acción de control revalida al instante vía revalidarPreanalitica().
-export const revalidate = 10;
+// Siempre dinámico: con la caché por tiempo (ISR), una regeneración en vuelo
+// de una tablet lenta podía terminar DESPUÉS del revalidatePath() de otra que
+// recién guardó, pisando el dato recién marcado con uno viejo (la ficha
+// "revivía" como pendiente). Sin caché de página no hay ventana para esa carrera.
+export const dynamic = "force-dynamic";
 
 const ROLES_BANDEJA = ["preanalitica", "dueno", "super_admin"];
 
