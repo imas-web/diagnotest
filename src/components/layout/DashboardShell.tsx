@@ -58,8 +58,11 @@ export function DashboardShell({
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
 
-      {profile.rol !== "personal_logistica" && <ChatWidget me={profile} />}
-      <ChatbotWidget />
+      {/* Preanalítica no los ve: están todo el día con fichas abiertas y las
+          burbujas flotantes (DiagnoLis + Chat interno) les tapan contenido;
+          el chat lo siguen teniendo igual desde "Chat" en el panel lateral. */}
+      {profile.rol !== "personal_logistica" && profile.rol !== "preanalitica" && <ChatWidget me={profile} />}
+      {profile.rol !== "preanalitica" && <ChatbotWidget />}
     </div>
   );
 }
