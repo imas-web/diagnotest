@@ -55,8 +55,11 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
   // aparece en Control 2 hasta que alguien recargue a mano (F5) o toque
   // "Actualizar". router.refresh() vuelve a pedir los datos frescos del
   // servidor sin perder el estado de esta pantalla (filtros, selección, etc).
+  // 30s en vez de 15s: con 18 cuentas individuales (antes eran 4 compartidas)
+  // puede haber muchas más tablets con la Bandeja abierta a la vez, y cada
+  // una repetía el pedido cada 15s — a 30s se reduce la carga a la mitad.
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), 15000);
+    const id = setInterval(() => router.refresh(), 30000);
     return () => clearInterval(id);
   }, [router]);
 
