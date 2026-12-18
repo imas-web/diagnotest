@@ -360,6 +360,15 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     router.refresh();
   }
 
+  // Autoguardado de la observación del Control 2 al salir del campo — sin
+  // botón "Guardar cambios" aparte, que era un paso extra que se olvidaba.
+  // Si no cambió nada no vuelve a guardar (evita un POST de más en cada
+  // toque adentro/afuera del campo sin escribir).
+  async function autoguardarDetalle2() {
+    if (detalle2 === (control.detalle_2 ?? "")) return;
+    await guardarEdicion();
+  }
+
   // Envía el retiro al flujo de Duplicados (Retiros → Duplicados), donde ya
   // se puede Confirmar o Descartar. Saca el control de Observados: el caso se
   // termina de resolver allá, no acá.
@@ -946,28 +955,20 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
         )}
 
         <div className="mb-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-gy400 mb-1">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-gy400 mb-1 flex items-center gap-1.5">
             {etapa === "c2" ? "Observación del Control 2" : "Detalle / Observación"}
+            {/* Se guarda sola al salir del campo — ya no hace falta un botón aparte. */}
+            {tipo === "pre" && etapa === "c2" && savingEdicion && (
+              <span className="w-3 h-3 border-2 border-gy300 border-t-g600 rounded-full animate-spin normal-case tracking-normal" />
+            )}
           </div>
           <div className="flex gap-2 items-start">
             <input type="text"
               className="flex-1 px-2.5 py-1.5 border-2 border-gy200 rounded-[6px] text-[12px] bg-gy50 focus:outline-none focus:border-g500"
               placeholder={tipo === "pre" ? "Describir si hay observación..." : "Observaciones de cobranza..."}
               value={etapa === "c2" ? detalle2 : detalle}
-              onChange={(e) => (etapa === "c2" ? setDetalle2(e.target.value) : setDetalle(e.target.value))} />
-            {/* Guarda etiquetas/detalle/responsable sin controlar (el registro
-                queda pendiente, no pasa a Observado). Separado del botón
-                "Guardar" de arriba para que no se confundan al tocarlos. */}
-            {tipo === "pre" && etapa === "c2" && (
-              <button onClick={guardarEdicion} disabled={saving || savingEdicion}
-                title="Guarda las correcciones (etiquetas, detalle, responsable) sin marcar OK/Observar"
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-white text-g700 border border-g300 rounded-[6px] hover:bg-g50 disabled:opacity-50">
-                {savingEdicion
-                  ? <span className="w-3 h-3 border-2 border-g300 border-t-g600 rounded-full animate-spin" />
-                  : <i className="ti ti-edit text-[13px]" />}
-                Guardar cambios
-              </button>
-            )}
+              onChange={(e) => (etapa === "c2" ? setDetalle2(e.target.value) : setDetalle(e.target.value))}
+              onBlur={() => { if (tipo === "pre" && etapa === "c2") autoguardarDetalle2(); }} />
           </div>
         </div>
 
