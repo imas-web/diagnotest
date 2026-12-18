@@ -11,15 +11,19 @@ import { ResponsableSelector } from "@/components/preanalitica/ResponsableSelect
 import { AdjuntosPreanalitica } from "@/components/preanalitica/AdjuntosPreanalitica";
 import { leerRespGuardado, guardarResp } from "@/lib/preanalitica/responsableLocal";
 import { RESPONSABLES_PREANALITICA } from "@/lib/preanalitica/responsables";
+import { esVeterinariaUrgente } from "@/lib/preanalitica/veterinariasUrgentes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
 
 // etapa: en qué solapa de preanalítica se está mostrando la tarjeta.
-//   "c1"  → Control 1 (primer paso)
-//   "c2"  → Control 2 (ve el Control 1 en solo lectura, marca el segundo)
-//   "obs" → Observados (edición completa para resolver)
-type Etapa = "c1" | "c2" | "obs";
+//   "c1"    → Control 1 (primer paso)
+//   "c2"    → Control 2 (ve el Control 1 en solo lectura, marca el segundo)
+//   "ambos" → Control 1 y 2 juntos: la misma persona hace los dos de una
+//             (ej. llegaron todos los cadetes juntos), un solo responsable
+//             para ambos y "Todo bien" los cierra los dos de un toque.
+//   "obs"   → Observados (edición completa para resolver)
+type Etapa = "c1" | "c2" | "ambos" | "obs";
 
 interface Props {
   control: AnyRecord;
@@ -68,6 +72,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const retiro = control.retiro as AnyRecord;
   const personal = retiro?.personal as AnyRecord;
   const isUrgente = control.urgente || retiro?.urgente;
+  // Veterinaria de la lista fija que Dirección pidió tratar siempre como
+  // prioritaria (independiente del flag "urgente" de arriba, que es el que
+  // marcó el cadete/logística en este retiro puntual).
+  const esVetPrioritaria = esVeterinariaUrgente(retiro?.codigo_original ?? retiro?.veterinaria?.codigo);
   // Indicaciones que jefe_logistica cargó al asignar el pedido de retiro —
   // preanalítica solo las lee, no las puede editar (eso se edita desde
   // Pedidos). retiros.pedido_id no tiene FK declarada, así que el server
@@ -96,7 +104,21 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   // revisando un caso puntual), se mantiene el selector manual de siempre.
   const miResponsableFijo = usuarioNombre && (RESPONSABLES_PREANALITICA as readonly string[]).includes(usuarioNombre)
     ? usuarioNombre : null;
-  const esCuentaFija = (etapa === "c1" || etapa === "c2") && !!miResponsableFijo;
+  const esCuentaFija = (etapa === "c1" || etapa === "c2" || etapa === "ambos") && !!miResponsableFijo;
+  // "ambos": un solo efecto que fija LOS DOS responsables a la vez — si cada
+  // uno se tocara desde su propio efecto (como c1/c2 por separado), el
+  // segundo pisaría al primero con el valor todavía viejo del otro campo
+  // (los dos correrían en el mismo render, antes de que el estado del otro
+  // se actualice).
+  useEffect(() => {
+    if (!(esCuentaFija && etapa === "ambos")) return;
+    if (control.responsable_1 !== miResponsableFijo || control.responsable_2 !== miResponsableFijo) {
+      guardarResponsableYa(miResponsableFijo, miResponsableFijo);
+    }
+    setResponsable1(miResponsableFijo);
+    setResponsable2(miResponsableFijo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.responsable_1, control.responsable_2, usuarioId, esCuentaFija, etapa, miResponsableFijo]);
   useEffect(() => {
     if (esCuentaFija && etapa === "c1") {
       if (control.responsable_1 !== miResponsableFijo) guardarResponsableYa(miResponsableFijo, responsable2);
@@ -186,6 +208,12 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const fotoInput = useRef<HTMLInputElement>(null);
   const fotoCamInput = useRef<HTMLInputElement>(null);
+  // Cámara rápida (botón al lado de "Todo bien"/"Observar"): además de
+  // adjuntar la foto a la ficha, la manda al grupo de chat "Administración"
+  // con un mensaje automático — por eso va por un input/estado aparte del
+  // de "Fotos adjuntas" de más abajo, que no manda nada al chat.
+  const [enviandoFotoChat, setEnviandoFotoChat] = useState(false);
+  const fotoChatInput = useRef<HTMLInputElement>(null);
 
   // Automatización de estado sugerido a partir de los controles.
   const sugerido = ctrl1 === "observar" || ctrl2 === "observar"
@@ -231,12 +259,18 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   //   Control 1 = Observar → 'observado'
   //   Control 2 = OK       → 'ok' (Controlado)
   //   Control 2 = Observar → 'observado'
-  async function guardarEtapa() {
-    const esC1 = etapa === "c1";
-    const valor = esC1 ? ctrl1 : ctrl2;
+  async function guardarEtapa(forzar?: "ok" | "observar") {
+    // "ambos" solo llama acá para Observar (el "Todo bien" de ese modo pasa
+    // por guardarAmbosControles) — se comporta como Control 1: una
+    // observación todavía no pasó por ningún control.
+    const esC1 = etapa === "c1" || etapa === "ambos";
+    const valor = forzar ?? (esC1 ? ctrl1 : ctrl2);
     const responsable = esC1 ? responsable1 : responsable2;
     if (!valor) { toast("warning", `Marcá el Control ${esC1 ? "1" : "2"} (OK u Observar)`); return; }
     if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    if (forzar) { if (esC1) setCtrl1(forzar); else setCtrl2(forzar); }
+    const nuevoCtrl1 = esC1 ? valor : ctrl1;
+    const nuevoCtrl2 = esC1 ? ctrl2 : valor;
 
     const nuevoEstado = valor === "observar" ? "observado" : esC1 ? "pendiente" : "ok";
     setSaving(true);
@@ -246,8 +280,8 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       body: JSON.stringify({
         controlId: control.id,
         estado: nuevoEstado,
-        control1: ctrl1 || null,
-        control2: ctrl2 || null,
+        control1: nuevoCtrl1 || null,
+        control2: nuevoCtrl2 || null,
         etiquetas,
         detalle: detalle || null,
         detalle2: detalle2 || null,
@@ -262,6 +296,40 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
       ? "Pasó a Observados"
       : esC1 ? "Control 1 OK · pasa a Control 2 ✓" : "Controlado ✓";
     toast("success", msg);
+    router.refresh();
+  }
+
+  // Para cuando la misma persona hace Control 1 y Control 2 de una (llegaron
+  // todos los cadetes juntos y no da el tiempo de esperar el turno de
+  // Control 2 en otro momento): marca los dos controles OK y el estado final
+  // "Controlado OK" en un solo guardado, sin pasar por la solapa Control 2.
+  // Solo tiene sentido desde Control 1 — si hay que observar, ya alcanza con
+  // "Observar" de siempre (saca la ficha del circuito igual).
+  async function guardarAmbosControles() {
+    const responsable = esCuentaFija ? miResponsableFijo : responsable1;
+    if (!responsable) { toast("warning", "Marcá quién hizo el control"); return; }
+    setCtrl1("ok");
+    setCtrl2("ok");
+    setSaving(true);
+    const res = await fetch("/api/preanalitica/validar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        controlId: control.id,
+        estado: "ok",
+        control1: "ok",
+        control2: "ok",
+        etiquetas,
+        detalle: detalle || null,
+        detalle2: detalle2 || null,
+        responsable1: responsable,
+        responsable2: responsable,
+      }),
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) { toast("error", json.error ?? "Error al guardar"); return; }
+    toast("success", "Control 1 y Control 2 OK · Controlado ✓");
     router.refresh();
   }
 
@@ -394,6 +462,67 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     if (fotoCamInput.current) fotoCamInput.current.value = "";
   }
 
+  // Botón de cámara rápida (Control 1/2): sube la foto, la deja adjunta a
+  // la ficha como siempre, y además la envía al grupo de chat
+  // "Administración" con un mensaje automático avisando de qué veterinaria es.
+  async function sacarFotoYEnviarChat(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setEnviandoFotoChat(true);
+    const supabase = createClient();
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `preanalitica/${control.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from("comprobantes").upload(path, file, {
+      cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
+    });
+    if (upErr) {
+      toast("error", "No se pudo subir la foto: " + upErr.message);
+      setEnviandoFotoChat(false);
+      return;
+    }
+    const url = supabase.storage.from("comprobantes").getPublicUrl(path).data.publicUrl;
+
+    const nuevas = [...fotos, url];
+    const ok = await persistirFotos(nuevas);
+    if (ok) setFotos(nuevas);
+
+    try {
+      const resGrupos = await fetch("/api/chat/grupos");
+      const jsonGrupos = await resGrupos.json().catch(() => ({}));
+      const grupos = (jsonGrupos.grupos ?? []) as { id: string; nombre: string }[];
+      // Sin tildes y sin separadores, para no fallar por "-" vs " " ni por acentos.
+      const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const grupo = grupos.find((g) => normalizar(g.nombre) === "preanaliticaadministracion");
+      if (!grupo) {
+        toast("warning", 'Foto guardada en la ficha, pero no encontré el grupo "Preanalitica-administracion" en el chat');
+      } else {
+        const resMsg = await fetch("/api/chat/mensajes/enviar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            conversacionId: grupo.id,
+            contenido: `Te envío la foto de la orden de la veterinaria ${vetNombre || "—"}`,
+            adjuntoUrl: url,
+            adjuntoTipo: "imagen",
+            adjuntoNombre: file.name,
+          }),
+        });
+        if (!resMsg.ok) {
+          const j = await resMsg.json().catch(() => ({}));
+          toast("warning", "Foto guardada, pero no se pudo enviar al chat: " + (j.error ?? ""));
+        } else {
+          toast("success", "Foto guardada y enviada a Administración ✓");
+        }
+      }
+    } catch {
+      toast("warning", "Foto guardada, pero falló el envío al chat");
+    }
+
+    setEnviandoFotoChat(false);
+    if (fotoChatInput.current) fotoChatInput.current.value = "";
+  }
+
   async function quitarFoto(url: string) {
     const nuevas = fotos.filter((f) => f !== url);
     const ok = await persistirFotos(nuevas);
@@ -459,7 +588,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   }
 
   return (
-    <div className={`bg-white rounded-[14px] border border-gy200 shadow-sm overflow-hidden hover:shadow-md transition-shadow ${isUrgente ? "border-l-4 border-l-red-500" : ""}`}>
+    <div className={`bg-white rounded-[14px] border border-gy200 shadow-sm overflow-hidden hover:shadow-md transition-shadow ${isUrgente ? "border-l-4 border-l-red-500" : esVetPrioritaria ? "border-l-4 border-l-g400" : ""}`}>
       {/* Header */}
       <div className="px-4 py-3 bg-gy50 border-b border-gy100 flex items-center gap-2.5 flex-wrap">
         <div className="flex items-center gap-1.5">
@@ -514,6 +643,11 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
           </span>
         )}
         {isUrgente && <PillStatus variant="urgente" />}
+        {!isUrgente && esVetPrioritaria && (
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-g700 bg-g50 border border-g200 rounded-full px-2 py-0.5">
+            <i className="ti ti-star" /> Vet. prioritaria
+          </span>
+        )}
       </div>
 
       {/* Body */}
@@ -583,29 +717,10 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
           </div>
         )}
 
-        {/* Flujo por etapa (Control 1 / Control 2): un solo select + Guardar debajo */}
+        {/* Flujo por etapa (Control 1 / Control 2): sin desplegable ni Guardar
+            aparte — "Todo bien" u "Observar" marcan y guardan de un toque. */}
         {tipo === "pre" && etapa !== "obs" && (
-          <div className="flex gap-5 mb-3 flex-wrap items-start">
-            <div className="w-[180px]">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-gy400 mb-1">
-                {etapa === "c1" ? "Control 1" : "Control 2"}
-              </div>
-              <select className="w-full px-2.5 py-1.5 border-2 border-gy200 rounded-[6px] text-[12px] bg-gy50 focus:outline-none focus:border-g500"
-                value={etapa === "c1" ? ctrl1 : ctrl2}
-                onChange={(e) => (etapa === "c1" ? setCtrl1(e.target.value) : setCtrl2(e.target.value))}>
-                <option value="">— Seleccionar —</option>
-                <option value="ok">OK</option>
-                <option value="observar">Observar</option>
-              </select>
-              {/* Guardar inmediatamente debajo del desplegable del control */}
-              <button onClick={guardarEtapa} disabled={saving || savingEdicion}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-g700 text-white border border-g700 rounded-[6px] hover:bg-g800 disabled:opacity-50">
-                {saving
-                  ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  : <i className="ti ti-device-floppy text-[13px]" />}
-                Guardar
-              </button>
-            </div>
+          <div className="flex gap-5 mb-3 flex-wrap items-center">
             <div className="flex-1 min-w-[240px]">
               {esCuentaFija ? (
                 <div className="flex items-center gap-1.5 h-full text-[12px] text-gy500">
@@ -614,11 +729,42 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                 </div>
               ) : (
                 <ResponsableSelector
-                  value={etapa === "c1" ? responsable1 : responsable2}
-                  onChange={etapa === "c1" ? elegirResponsable1 : elegirResponsable2}
-                  multiple={etapa === "c1"}
+                  value={etapa === "c2" ? responsable2 : responsable1}
+                  onChange={etapa === "c2" ? elegirResponsable2 : elegirResponsable1}
+                  multiple={etapa !== "c2"}
                 />
               )}
+            </div>
+            {/* Acciones: un toque marca el control (OK u Observar) y guarda,
+                sin desplegable. La cámara al lado saca la foto y la deja
+                adjunta ya, sin bajar hasta "Fotos adjuntas". En "ambos",
+                "Todo bien" cierra Control 1 y Control 2 de una. */}
+            <div className="flex gap-2 ml-auto shrink-0">
+              <button type="button" onClick={() => (etapa === "ambos" ? guardarAmbosControles() : guardarEtapa("ok"))} disabled={saving || savingEdicion}
+                title={etapa === "ambos" ? "Marca Control 1 y Control 2 OK y guarda de una" : "Marca OK y guarda de una"}
+                className="flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold bg-g700 text-white rounded-[8px] hover:bg-g800 disabled:opacity-50">
+                {saving
+                  ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  : <i className="ti ti-check text-[16px]" />}
+                Todo bien
+              </button>
+              <button type="button" onClick={() => guardarEtapa("observar")} disabled={saving || savingEdicion}
+                title="Marca Observar y guarda de una"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 text-[12px] font-semibold bg-amber-bg text-amber-text border-2 border-amber/40 rounded-[8px] hover:bg-amber/10 disabled:opacity-50">
+                {saving
+                  ? <span className="w-4 h-4 border-2 border-amber-text/30 border-t-amber-text rounded-full animate-spin" />
+                  : <i className="ti ti-flag-2 text-[15px]" />}
+                Observar
+              </button>
+              <input ref={fotoChatInput} type="file" accept="image/*" capture="environment" className="hidden"
+                onChange={(e) => sacarFotoYEnviarChat(e.target.files)} />
+              <button type="button" onClick={() => fotoChatInput.current?.click()} disabled={enviandoFotoChat}
+                title="Sacar foto, adjuntarla a la ficha y enviarla al chat de Administración"
+                className="flex items-center justify-center w-[42px] h-[42px] bg-white text-gy600 border-2 border-gy200 rounded-[8px] hover:border-g500 hover:text-g700 disabled:opacity-50">
+                {enviandoFotoChat
+                  ? <span className="w-4 h-4 border-2 border-gy300 border-t-g600 rounded-full animate-spin" />
+                  : <i className="ti ti-camera text-[18px]" />}
+              </button>
             </div>
           </div>
         )}
