@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 const ROLES_BANDEJA = ["preanalitica", "dueno", "super_admin"];
 
+type AnyRecord = Record<string, any>;
+
 export default async function PreanaliticaPage() {
   // Auth + rol. Solo para el guard de acceso.
   const { user, profile: perfil } = await getMyProfile();
@@ -79,6 +81,41 @@ export default async function PreanaliticaPage() {
     await withTimeout(adjuntarIndicacionesPedido(supabase, controles), 10000);
   } catch {
     // no crítico: la bandeja se muestra igual, solo sin el detalle del pedido
+  }
+
+  // Aviso (no bloqueante) de "otra carga activa del mismo código el mismo
+  // día": el detector automático de duplicados solo actúa si también
+  // coincide la cantidad de muestras — si no coincide, dos retiros distintos
+  // quedan como fichas separadas y legítimas, pero fáciles de confundir con
+  // "la ficha que ya marqué volvió a aparecer". Esto solo marca la ficha para
+  // que preanalítica lo vea y decida; no bloquea ni cambia nada en la base.
+  try {
+    const fechas = Array.from(new Set(controles.map((c) => (c.retiro as AnyRecord)?.fecha_operativa).filter(Boolean)));
+    const codigos = Array.from(new Set(controles.map((c) => (c.retiro as AnyRecord)?.codigo_original).filter(Boolean)));
+    if (fechas.length && codigos.length) {
+      const { data: otros } = await withTimeout(
+        supabase
+          .from("retiros")
+          .select("codigo_original, fecha_operativa")
+          .eq("anulado", false)
+          .in("fecha_operativa", fechas)
+          .in("codigo_original", codigos),
+        10000
+      );
+      const conteoPorClave = new Map<string, number>();
+      for (const r of (otros ?? []) as AnyRecord[]) {
+        const clave = `${r.fecha_operativa}|${r.codigo_original}`;
+        conteoPorClave.set(clave, (conteoPorClave.get(clave) ?? 0) + 1);
+      }
+      for (const c of controles) {
+        const retiro = c.retiro as AnyRecord | undefined;
+        if (!retiro?.codigo_original || !retiro?.fecha_operativa) continue;
+        const clave = `${retiro.fecha_operativa}|${retiro.codigo_original}`;
+        if ((conteoPorClave.get(clave) ?? 0) > 1) retiro.otraCargaActivaMismoCodigo = true;
+      }
+    }
+  } catch {
+    // no crítico: si falla, simplemente no se muestra el aviso
   }
 
   return (
