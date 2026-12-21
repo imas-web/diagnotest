@@ -59,6 +59,18 @@ const ETIQUETAS_PRE = [
   "Muestra volcada",
 ] as const;
 
+// En Control 1 se ocultan las etiquetas que no hacen falta para ese control
+// (siguen existiendo y se pueden marcar/corregir desde Control 1 y 2).
+const ETIQUETAS_OCULTAS_EN_C1 = [
+  "Tiene citología",
+  "Tiene cross match",
+  "Tiene VITEK",
+  "Tiene progesterona",
+  "Es del mismo paciente",
+  "Autovacuna",
+  "Hemocultivo",
+] as const;
+
 // Medio de pago lo define logística al cargar el retiro; cobranzas solo lo ve.
 const METODO_PAGO_LABEL: Record<string, string> = {
   efectivo: "Efectivo",
@@ -668,15 +680,15 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     <div className={`bg-white rounded-[14px] border border-gy200 shadow-sm overflow-hidden hover:shadow-md transition-shadow ${isUrgente ? "border-l-4 border-l-red-500" : esVetPrioritaria ? "border-l-4 border-l-g400" : ""}`}>
       {/* Header */}
       <div className="px-4 py-3 bg-gy50 border-b border-gy100 flex items-center gap-2.5 flex-wrap">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[9px] uppercase tracking-wide text-gy400 font-semibold">Código</span>
+        <div className="flex flex-col items-start">
+          <span className="text-[9px] uppercase tracking-wide text-gy400 font-semibold mb-0.5">Código</span>
           <input
             value={codigo}
             onChange={(e) => setCodigo(e.target.value)}
             onBlur={guardarCodigo}
             disabled={savingCodigo}
             placeholder="—"
-            className="w-24 px-2 py-1 font-mono text-[12px] font-medium text-gy700 bg-white border border-gy200 rounded-[6px] focus:outline-none focus:border-g500 disabled:opacity-50"
+            className="w-32 px-2 py-0.5 font-mono text-[26px] font-bold text-gy900 bg-white border border-gy200 rounded-[8px] leading-none focus:outline-none focus:border-g500 disabled:opacity-50"
           />
         </div>
         <span className="text-[14px] font-semibold text-gy900">{vetNombre || "—"}</span>
@@ -742,7 +754,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
                 onBlur={guardarMuestras}
                 onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                 title="Editá la cantidad y confirmá el cambio"
-                className="w-20 px-2 py-0.5 text-[22px] font-bold text-g700 bg-white border border-gy200 rounded-[6px] focus:outline-none focus:border-g500 disabled:opacity-50" />
+                className="w-20 px-2 py-0.5 text-[26px] font-bold text-g700 bg-white border border-gy200 rounded-[8px] focus:outline-none focus:border-g500 disabled:opacity-50" />
             ) : (
               <div className="text-[22px] font-bold text-g700">{fmtMoneySign(retiro?.importe_declarado ?? 0)}</div>
             )}
@@ -972,11 +984,19 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
               Etiquetas{etapa === "c2" && <span className="ml-1 normal-case tracking-normal text-gy400 font-normal">(se pueden modificar las del Control 1)</span>}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {ETIQUETAS_PRE.map((e) => {
+              {(etapa === "c1" || etapa === "ambos"
+                ? ETIQUETAS_PRE.filter((e) => !(ETIQUETAS_OCULTAS_EN_C1 as readonly string[]).includes(e))
+                : ETIQUETAS_PRE
+              ).map((e) => {
                 const on = etiquetas.includes(e);
+                const esUrgenteTag = e === "Urgente";
                 return (
                   <button key={e} type="button" onClick={() => toggleEtiqueta(e)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${on ? "bg-g700 text-white border-g700" : "bg-gy50 text-gy600 border-gy200 hover:border-g400 hover:text-g700"}`}>
+                    className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
+                      esUrgenteTag
+                        ? (on ? "bg-red-600 text-white border-red-600 font-bold" : "bg-red-50 text-red-700 border-red-200 font-semibold hover:border-red-400")
+                        : (on ? "bg-g700 text-white border-g700" : "bg-gy50 text-gy600 border-gy200 hover:border-g400 hover:text-g700")
+                    }`}>
                     {on && <i className="ti ti-check text-[11px] mr-1" />}{e}
                   </button>
                 );
