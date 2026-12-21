@@ -741,6 +741,12 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
 
       {/* Body */}
       <div className="px-4 py-4">
+        {tipo === "pre" && retiro?.otraCargaActivaMismoCodigo && (
+          <div className="mb-3 flex items-center gap-1.5 px-3 py-2 text-[12px] font-medium text-amber-text bg-amber-bg border border-amber/40 rounded-[8px]">
+            <i className="ti ti-alert-triangle text-[14px]" />
+            Hay otra carga de hoy para este código — revisá si es una segunda visita real o una carga duplicada.
+          </div>
+        )}
         <div className="flex gap-5 mb-4 flex-wrap">
           <div>
             <div className="text-[9px] uppercase tracking-wide text-gy400 font-semibold mb-0.5">
