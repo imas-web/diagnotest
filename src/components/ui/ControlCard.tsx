@@ -59,18 +59,6 @@ const ETIQUETAS_PRE = [
   "Muestra volcada",
 ] as const;
 
-// En Control 1 se ocultan las etiquetas que no hacen falta para ese control
-// (siguen existiendo y se pueden marcar/corregir desde Control 1 y 2).
-const ETIQUETAS_OCULTAS_EN_C1 = [
-  "Tiene citología",
-  "Tiene cross match",
-  "Tiene VITEK",
-  "Tiene progesterona",
-  "Es del mismo paciente",
-  "Autovacuna",
-  "Hemocultivo",
-] as const;
-
 // Medio de pago lo define logística al cargar el retiro; cobranzas solo lo ve.
 const METODO_PAGO_LABEL: Record<string, string> = {
   efectivo: "Efectivo",
@@ -980,10 +968,7 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
               Etiquetas{etapa === "c2" && <span className="ml-1 normal-case tracking-normal text-gy400 font-normal">(se pueden modificar las del Control 1)</span>}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {(etapa === "c1" || etapa === "ambos"
-                ? ETIQUETAS_PRE.filter((e) => !(ETIQUETAS_OCULTAS_EN_C1 as readonly string[]).includes(e))
-                : ETIQUETAS_PRE
-              ).map((e) => {
+              {ETIQUETAS_PRE.map((e) => {
                 const on = etiquetas.includes(e);
                 const esUrgenteTag = e === "Urgente";
                 return (
