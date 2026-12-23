@@ -45,7 +45,26 @@ export default async function CajaPage({
 
   // Pendientes = caja abierta de cada cadete: retiros/gastos NO validados
   // (rendicion_id NULL), sin importar el día. El corte lo marca la validación.
-  const [retiros, gastos, { data: revisadosRaw, error: revisadosErr }] = await Promise.all([
+  // Igual que fetchAllRows, pero con un techo (2500): "Revisado" sin filtro
+  // de fecha puede acumular muchísimas rendiciones con los años, así que acá
+  // no se trae todo el historial sin límite — se trae hasta ese techo.
+  async function fetchRowsCapped<T>(
+    build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+    cap: number
+  ): Promise<T[]> {
+    const rows: T[] = [];
+    const PAGE = 1000;
+    for (let from = 0; rows.length < cap; from += PAGE) {
+      const to = Math.min(from + PAGE - 1, cap - 1);
+      const { data, error } = await build(from, to);
+      if (error || !data?.length) break;
+      rows.push(...data);
+      if (data.length < to - from + 1) break;
+    }
+    return rows;
+  }
+
+  const [retiros, gastos, revisadosRaw] = await Promise.all([
     // El .order("id") es necesario: sin un orden explícito, Postgres no
     // garantiza la misma secuencia entre dos consultas paginadas con
     // .range() — una fila podía salir en dos "páginas" distintas y
@@ -66,25 +85,31 @@ export default async function CajaPage({
         .order("id", { ascending: true })
         .range(from, to)
     ),
-    (() => {
-      // Importante: el rango desde/hasta se filtra ACÁ (antes del límite de
-      // filas), no en el cliente — si no, con más de 500 rendiciones
-      // validadas en total, elegir un rango viejo (ej. de hace un mes)
-      // nunca mostraba nada: esas filas ya habían quedado afuera del
-      // "limit" antes de que el filtro de fecha pudiera aplicarse.
-      // "resuelta_por" se resuelve aparte (abajo) y no acá embebido: un
-      // embed de un FK agregado por migración puede fallar si PostgREST
-      // todavía no refrescó su caché de relaciones, y ahí rompe TODA la
-      // consulta (no solo ese campo) sin que quede a la vista.
+    // Importante: el rango desde/hasta se filtra ACÁ (antes del límite de
+    // filas), no en el cliente — si no, con más de 500 rendiciones
+    // validadas en total, elegir un rango viejo (ej. de hace un mes)
+    // nunca mostraba nada: esas filas ya habían quedado afuera del
+    // "limit" antes de que el filtro de fecha pudiera aplicarse.
+    // "resuelta_por" se resuelve aparte (abajo) y no acá embebido: un
+    // embed de un FK agregado por migración puede fallar si PostgREST
+    // todavía no refrescó su caché de relaciones, y ahí rompe TODA la
+    // consulta (no solo ese campo) sin que quede a la vista.
+    // Un solo .limit(N) acá no alcanza: Supabase tope igual a 1000 filas
+    // por pedido pase lo que pase (por eso antes, con .limit(2000), en la
+    // práctica solo llegaban 1000). Hay que pedirlo de a páginas.
+    fetchRowsCapped((from, to) => {
       let q = admin.from("rendiciones_caja")
         .select("*, personal:personal_id(nombre)")
         .in("estado", ["validado", "diferencia"]);
       if (desde) q = q.gte("fecha_operativa", desde);
       if (hasta) q = q.lte("fecha_operativa", hasta);
-      return q.order("fecha_operativa", { ascending: false }).order("updated_at", { ascending: false }).limit(2000);
-    })(),
+      // orden con desempate por "id": igual que en retiros/gastos arriba,
+      // sin un desempate único la paginación con .range() puede repetir o
+      // saltear filas cuando hay empates en fecha_operativa/updated_at.
+      return q.order("fecha_operativa", { ascending: false }).order("updated_at", { ascending: false })
+        .order("id", { ascending: true }).range(from, to);
+    }, 2500),
   ]);
-  if (revisadosErr) console.error("[caja] error al traer rendiciones_caja:", revisadosErr.message);
 
   // Nombres de quién resolvió cada diferencia (join aparte, ver comentario arriba).
   const resuelvePorIds = Array.from(new Set((revisadosRaw ?? []).map((x) => x.resuelta_por).filter(Boolean)));
