@@ -374,45 +374,35 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
     }
   }
 
-  // Guarda correcciones (etiquetas, detalle, responsable) SIN controlar: el
-  // registro queda pendiente en la misma etapa (no marca OK ni Observado). Sirve
-  // para corregir un dato mal cargado sin sacarlo de la bandeja.
-  async function guardarEdicion() {
+  // Autoguardado de la observación del Control 2 al salir del campo — sin
+  // botón "Guardar cambios" aparte, que era un paso extra que se olvidaba.
+  // Si no cambió nada no vuelve a guardar (evita un POST de más en cada
+  // toque adentro/afuera del campo sin escribir).
+  //
+  // Usa un endpoint propio que SOLO toca esta nota: antes pasaba por
+  // /validar mandando el control completo con estado fijo en "pendiente", así
+  // que cualquiera que solo escribiera acá —aunque la ficha ya estuviera en
+  // "Controlado OK"— la revertía a pendiente sin tocar nada más. Confirmado
+  // con un caso real: Control 2 marcado OK y, 11 segundos después, vuelto a
+  // Pendiente por otra persona que solo tocó esta cajita.
+  async function autoguardarDetalle2() {
+    if (detalle2 === (control.detalle_2 ?? "")) return;
     setSavingEdicion(true);
     try {
-      const res = await fetch("/api/preanalitica/validar", {
+      const res = await fetch("/api/preanalitica/detalle2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          controlId: control.id,
-          estado: "pendiente",
-          control1: control.control_1 ?? null,
-          control2: control.control_2 ?? null,
-          etiquetas,
-          detalle: detalle || null,
-          detalle2: detalle2 || null,
-          responsable1: responsable1 || null,
-          responsable2: responsable2 || null,
-        }),
+        body: JSON.stringify({ controlId: control.id, detalle2: detalle2 || null }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) { toast("error", json.error ?? "No se pudo guardar"); return; }
-      toast("success", "Cambios guardados ✓");
+      toast("success", "Observación guardada ✓");
       router.refresh();
     } catch {
       toast("error", "Sin conexión — no se guardó, probá de nuevo");
     } finally {
       setSavingEdicion(false);
     }
-  }
-
-  // Autoguardado de la observación del Control 2 al salir del campo — sin
-  // botón "Guardar cambios" aparte, que era un paso extra que se olvidaba.
-  // Si no cambió nada no vuelve a guardar (evita un POST de más en cada
-  // toque adentro/afuera del campo sin escribir).
-  async function autoguardarDetalle2() {
-    if (detalle2 === (control.detalle_2 ?? "")) return;
-    await guardarEdicion();
   }
 
   // Envía el retiro al flujo de Duplicados (Retiros → Duplicados), donde ya
