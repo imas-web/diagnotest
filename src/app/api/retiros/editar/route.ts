@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Al cambiar muestras/importe se sincronizan los controles igual que el
 // trigger de alta (0 muestras = sin preanalítica; $0 = sin cobranzas).
 
-const ROLES_STAFF = ["jefe_logistica", "dueno", "super_admin"];
+const ROLES_STAFF = ["jefe_logistica", "cobranzas", "dueno", "super_admin"];
 
 export async function POST(req: Request) {
   const supabase = await createClient();

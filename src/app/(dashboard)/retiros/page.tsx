@@ -38,7 +38,7 @@ export default async function RetirosPage({
   const canDelete = profile?.rol === "dueno" || profile?.rol === "super_admin";
   // Mismos roles que ya puede editar /api/retiros/editar del lado del servidor
   // (ahí no había ningún botón que lo llamara desde esta pantalla todavía).
-  const canEditar = ["dueno", "super_admin", "jefe_logistica"].includes(profile?.rol ?? "");
+  const canEditar = ["dueno", "super_admin", "jefe_logistica", "cobranzas"].includes(profile?.rol ?? "");
 
   const { f, desde, hasta, cod } = await searchParams;
   // Por defecto, el personal de logística ve sus retiros de hoy

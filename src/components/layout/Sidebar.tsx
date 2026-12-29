@@ -50,6 +50,7 @@ function getNavItems(rol: string): NavItem[] {
     case "cobranzas":
       return [
         { href: "/cobranzas", label: "Pendientes", icon: "ti-inbox", badgeClass: "amber" },
+        { href: "/retiros", label: "Todos los retiros", icon: "ti-table" },
         { href: "/cobranzas/validados", label: "Validados", icon: "ti-circle-check" },
         { href: "/cobranzas/diferencias", label: "Diferencias", icon: "ti-alert-triangle", badgeClass: "amber" },
         { href: "/cobranzas/alertas", label: "Alertas vet.", icon: "ti-building-store" },
