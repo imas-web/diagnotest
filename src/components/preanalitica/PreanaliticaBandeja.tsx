@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { ControlCard } from "@/components/ui/ControlCard";
 import { FiltroCadeteBubbles, type CadeteBubble } from "@/components/preanalitica/FiltroCadeteBubbles";
 import { BolsasCadete } from "@/components/preanalitica/BolsasCadete";
@@ -62,6 +63,32 @@ export function PreanaliticaBandeja({ controles, usuarioId, usuarioNombre }: { c
     const id = setInterval(() => router.refresh(), 30000);
     return () => clearInterval(id);
   }, [router]);
+
+  // Realtime: en cuanto alguien guarda un control (en cualquier tablet),
+  // refresca enseguida en vez de esperar hasta 30s. Sin esto, dos personas
+  // con la misma ficha abierta podían pisarse — una ya la había marcado,
+  // pero la otra tablet todavía no se había enterado y su clic mandaba el
+  // valor viejo encima (confirmado en auditoría real más de una vez).
+  const realtimeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("preanalitica-control")
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "control_preanalitica" },
+        () => {
+          if (realtimeTimer.current) clearTimeout(realtimeTimer.current);
+          realtimeTimer.current = setTimeout(() => router.refresh(), 300);
+        }
+      )
+      .subscribe();
+    return () => {
+      if (realtimeTimer.current) clearTimeout(realtimeTimer.current);
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // En la bandeja solo se trabajan los pendientes; los observados tienen su
   // propia pantalla. Se reparten en dos solapas según la etapa del control.
