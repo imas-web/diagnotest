@@ -94,6 +94,30 @@ export function ControlCard({ control, tipo, etapa = "obs", usuarioId, usuarioNo
   const [etiquetas, setEtiquetas] = useState<string[]>(control.etiquetas ?? []);
   const [responsable1, setResponsable1] = useState<string | null>(control.responsable_1 ?? null);
   const [responsable2, setResponsable2] = useState<string | null>(control.responsable_2 ?? null);
+
+  // Misma razón que ya se resolvió para responsable_1/2 (ver más abajo):
+  // la bandeja se refresca sola (router.refresh()) y, al ser el mismo
+  // componente (misma key), React no vuelve a correr el useState inicial
+  // con el prop nuevo. Sin este efecto, una tablet que tiene la ficha
+  // abierta hace rato no se entera de que OTRA persona ya marcó Control 1/2
+  // o cambió las etiquetas — su propio clic, con el valor viejo todavía en
+  // pantalla, termina pisando lo que la otra ya guardó. Confirmado en
+  // auditoría real: un "Controlado OK" revertido a los pocos segundos por
+  // alguien que tenía la ficha abierta desde antes. Se resincroniza solo
+  // cuando el registro cambió de verdad en el servidor (updated_at distinto
+  // al último que vimos), no en cada refresco de rutina.
+  const ultimoUpdatedAtVisto = useRef(control.updated_at);
+  useEffect(() => {
+    if (control.updated_at === ultimoUpdatedAtVisto.current) return;
+    ultimoUpdatedAtVisto.current = control.updated_at;
+    setCtrl1(control.control_1 ?? "");
+    setCtrl2(control.control_2 ?? "");
+    setSavedCtrl1(control.control_1 ?? "");
+    setSavedCtrl2(control.control_2 ?? "");
+    setEtiquetas(control.etiquetas ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.updated_at]);
+
   // Cuenta fija de preanalítica (1 tablet = 1 persona = 1 cuenta): en la
   // etapa que esté viendo (Control 1 o Control 2), el responsable de esa
   // etapa ya no se elige — es directamente quien está logueado. Soluciona a
