@@ -14,7 +14,12 @@ import type { User } from "@supabase/supabase-js";
 // instancias ni global — eso es intencional y suficiente para el objetivo
 // (bajar cuántas veces por minuto dependemos de que Supabase responda),
 // nunca se usa como única fuente de verdad.
-const TTL_MS = 30_000;
+// Subido de 30s a 2min: reduce todavía más cuántas veces por minuto
+// dependemos de que el endpoint de Auth de Supabase responda (y por lo tanto
+// la ventana en la que un corte puntual de Supabase puede afectar a alguien
+// navegando justo en ese momento), a costa de tardar un poco más en notar
+// un logout/ban forzado desde otra pestaña — aceptable para este equipo.
+const TTL_MS = 120_000;
 const MAX_ENTRIES = 500;
 
 type Entry = { user: User | null; at: number };
